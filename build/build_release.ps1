@@ -8,9 +8,10 @@ param(
     [string]$TestArchitecture,
     [switch]$SkipInstaller,
     [switch]$RequireInstaller,
+    [switch]$Interactive,
     [string]$InstallerCompiler,
     [switch]$Sign,
-    [switch]$Obfuscate
+    [switch]$Obfuscate = $true
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +19,20 @@ $ErrorActionPreference = 'Stop'
 function Invoke-CheckedCommand {
     param([string]$Executable, [string[]]$CommandArguments)
 
-    & $Executable @CommandArguments
+    if ($transcribing) {
+        $ErrorActionPreference = 'Continue'
+        $consoleEncoding = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+            & $Executable @CommandArguments 2>&1 | ForEach-Object { Write-Host $_.ToString() }
+        }
+        finally {
+            [Console]::OutputEncoding = $consoleEncoding
+        }
+    }
+    else {
+        & $Executable @CommandArguments
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "$(Split-Path -Leaf $Executable) encerrou com codigo $LASTEXITCODE."
     }
@@ -36,9 +50,14 @@ function Get-InstallerCompiler {
     }
 
     $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-    foreach ($programFiles in @($programFilesX86, $env:ProgramFiles)) {
-        if ($programFiles) {
-            $candidate = Join-Path $programFiles 'Inno Setup 6\ISCC.exe'
+    $installRoots = @($env:ProgramFiles, $programFilesX86)
+    if ($env:LOCALAPPDATA) {
+        $installRoots += Join-Path $env:LOCALAPPDATA 'Programs'
+    }
+
+    foreach ($innoMajor in 7, 6) {
+        foreach ($installRoot in ($installRoots | Where-Object { $_ } | Select-Object -Unique)) {
+            $candidate = Join-Path $installRoot "Inno Setup $innoMajor\ISCC.exe"
             if (Test-Path -LiteralPath $candidate -PathType Leaf) {
                 return $candidate
             }
@@ -133,8 +152,19 @@ function Promote-ReleaseDirectory {
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $stage = $null
+$transcribing = $false
+$installerPassword = $null
 Push-Location -LiteralPath $root
 try {
+    if ($Interactive -or $Mode -eq 'Full') {
+        $logDirectory = [IO.Directory]::CreateDirectory((Join-Path $root 'releases\Logs'))
+        $logName = 'build-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+        $logPath = Join-Path $logDirectory.FullName $logName
+        Start-Transcript -LiteralPath $logPath | Out-Null
+        $transcribing = $true
+        Write-Host "Log: $logPath"
+    }
+
     $projectPath = Join-Path $root 'src\ValidadorJornada\ValidadorJornada.csproj'
     [xml]$project = Get-Content -LiteralPath $projectPath -Raw
     $targetFramework = ($project.SelectSingleNode('/Project/PropertyGroup/TargetFramework')).InnerText
@@ -166,8 +196,27 @@ try {
     $compiler = $null
     if (-not $SkipInstaller) {
         $compiler = Get-InstallerCompiler
-        if (-not $compiler -or [string]::IsNullOrWhiteSpace($env:VALIDADOR_JORNADA_INSTALL_PASSWORD)) {
-            $notice = 'Para empacotar, disponibilize o Inno Setup e defina VALIDADOR_JORNADA_INSTALL_PASSWORD.'
+        $hasPassword = -not [string]::IsNullOrWhiteSpace($env:VALIDADOR_JORNADA_INSTALL_PASSWORD)
+        if ($compiler) {
+            Write-Host "Compilador do Inno Setup: $compiler"
+            if ($Interactive -and -not $hasPassword) {
+                $prompt = if ($RequireInstaller) {
+                    'Senha do instalador'
+                }
+                else {
+                    'Senha do instalador (Enter para gerar somente o aplicativo)'
+                }
+                $installerPassword = Read-Host $prompt -AsSecureString
+                $hasPassword = $installerPassword -and $installerPassword.Length -gt 0
+            }
+        }
+        if (-not $compiler -or -not $hasPassword) {
+            $notice = if (-not $compiler) {
+                'Inno Setup nao encontrado. A etapa de empacotamento esta indisponivel.'
+            }
+            else {
+                'Senha do instalador ausente. O instalador nao sera gerado. Em automacao, defina VALIDADOR_JORNADA_INSTALL_PASSWORD.'
+            }
             if ($RequireInstaller) {
                 throw $notice
             }
@@ -217,9 +266,9 @@ try {
     }
 
     if ($Obfuscate) {
-        $obfuscar = Join-Path $env:USERPROFILE '.dotnet\tools\obfuscar.console.exe'
+        $obfuscar = Join-Path $PSScriptRoot '.tools\obfuscar\obfuscar.console.exe'
         if (-not (Test-Path -LiteralPath $obfuscar -PathType Leaf)) {
-            throw 'Instale o Obfuscar antes de usar -Obfuscate.'
+            throw 'Obfuscar local ausente. Na pasta do projeto, execute: dotnet tool install Obfuscar.GlobalTool --tool-path build/.tools/obfuscar --version 3.0.2'
         }
     }
 
@@ -271,9 +320,9 @@ try {
             Invoke-CheckedCommand $windowsPowerShell @(
                 '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
                 (Join-Path $PSScriptRoot 'obfuscar_protect.ps1'), '-InputFile', $assembly,
-                '-OutputFile', $protectedAssembly
+                '-OutputFile', $protectedAssembly, '-ObfuscarPath', $obfuscar
             )
-            [IO.File]::Replace($protectedAssembly, $assembly, $null)
+            [IO.File]::Replace($protectedAssembly, $assembly, [NullString]::Value)
         }
 
         if ($Sign) {
@@ -323,17 +372,30 @@ try {
         $installerName = "ValidadorJornada_Patch_$version.exe"
     }
     else {
-        Promote-ReleaseDirectory $publishDirectory (Join-Path $releaseRoot $version)
+        $publishedDirectory = Join-Path $releaseRoot $version
+        Promote-ReleaseDirectory $publishDirectory $publishedDirectory
+        Write-Host "Aplicativo publicado em: $publishedDirectory"
         $installerScript = 'installer_full.iss'
         $installerName = "ValidadorJornada_Setup_$version.exe"
     }
 
     if ($compiler) {
+        Write-Host "Gerando $installerName. A compactacao pode levar alguns minutos."
         $installerStage = [IO.Directory]::CreateDirectory((Join-Path $stage.FullName 'setup'))
-        Invoke-CheckedCommand $compiler @(
-            '/Qp', "/DMyAppVersion=$version", "/O$($installerStage.FullName)",
-            (Join-Path $PSScriptRoot $installerScript)
-        )
+        $previousPassword = $env:VALIDADOR_JORNADA_INSTALL_PASSWORD
+        try {
+            if ($installerPassword) {
+                $credential = [pscredential]::new('Inno Setup', $installerPassword)
+                $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = $credential.GetNetworkCredential().Password
+            }
+            Invoke-CheckedCommand $compiler @(
+                '/Qp', "/DMyAppVersion=$version", "/O$($installerStage.FullName)",
+                (Join-Path $PSScriptRoot $installerScript)
+            )
+        }
+        finally {
+            $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = $previousPassword
+        }
         $installer = Join-Path $installerStage.FullName $installerName
         if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
             throw "Instalador nao encontrado: '$installer'."
@@ -344,19 +406,37 @@ try {
         Move-Item -LiteralPath $installer -Destination $installerDestination -Force
         Write-Host "Instalador: $installerDestination"
     }
+    elseif ($Mode -eq 'Full') {
+        Write-Host 'Somente os executaveis foram publicados.'
+    }
 }
 catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
+    if ($transcribing) {
+        Write-Host "Erro: $($_.Exception.Message)" -ForegroundColor Red
+    }
+    else {
+        [Console]::Error.WriteLine($_.Exception.Message)
+    }
     exit 1
 }
 finally {
-    if ($stage -and (Test-Path -LiteralPath $stage.FullName -PathType Container)) {
-        $actualStage = Get-Item -LiteralPath $stage.FullName
-        if ($actualStage.Parent.FullName -eq $releaseDirectory.FullName -and
-            $actualStage.Name -eq ".build-$buildId" -and
-            -not ($actualStage.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            Remove-Item -LiteralPath $actualStage.FullName -Recurse -Force
+    try {
+        if ($stage -and (Test-Path -LiteralPath $stage.FullName -PathType Container)) {
+            $actualStage = Get-Item -LiteralPath $stage.FullName
+            if ($actualStage.Parent.FullName -eq $releaseDirectory.FullName -and
+                $actualStage.Name -eq ".build-$buildId" -and
+                -not ($actualStage.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Remove-Item -LiteralPath $actualStage.FullName -Recurse -Force
+            }
         }
     }
-    Pop-Location
+    finally {
+        if ($installerPassword) {
+            $installerPassword.Dispose()
+        }
+        if ($transcribing) {
+            Stop-Transcript | Out-Null
+        }
+        Pop-Location
+    }
 }

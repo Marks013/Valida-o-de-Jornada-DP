@@ -277,9 +277,9 @@ namespace ValidadorJornada.Core.Services
 
                             table.Header(header =>
                             {
-                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Matricula / Nome").Bold().FontSize(8);
-                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Horario 1").Bold().FontSize(8);
-                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Horario 2 (Sabado)").Bold().FontSize(8);
+                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Matrícula / Nome").Bold().FontSize(8);
+                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Horário 1").Bold().FontSize(8);
+                                header.Cell().Background(Colors.Grey.Lighten2).Padding(4).Text("Horário 2 (Sábado)").Bold().FontSize(8);
                             });
 
                             foreach (var colaborador in grupo.Colaboradores)

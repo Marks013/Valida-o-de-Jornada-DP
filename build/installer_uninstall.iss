@@ -1,7 +1,7 @@
 ﻿var
   UserDataPath, SavedUserData: String;
   ScheduleBookPath, SavedScheduleBook: String;
-  RemoveUserData, UninstallCompleted: Boolean;
+  RemoveUserData, RemoveScheduleBook, UninstallCompleted: Boolean;
 
 function UninstallPath(const Path: String): String;
 begin
@@ -99,12 +99,24 @@ begin
 
   ScheduleBookPath := AddBackslash(InstallDir) + 'Banco Horario.xlsx';
   if FileExists(ScheduleBookPath) then
+  begin
+    RemoveScheduleBook := UninstallSilent;
+    if not UninstallSilent then
+      RemoveScheduleBook := MsgBox('Excluir também a planilha Banco Horario.xlsx da pasta de instalação?',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
     ProtectUninstallPath(ScheduleBookPath, PreservationPath(InstallDir + '.Banco Horario-preservado', '.xlsx'), SavedScheduleBook);
+  end;
 end;
 
 procedure DeinitializeUninstall();
 begin
-  RestoreUninstallPath(SavedScheduleBook, ScheduleBookPath);
+  if UninstallCompleted and RemoveScheduleBook then
+  begin
+    if not DeleteFile(SavedScheduleBook) then
+      ReportUninstallIssue('Não foi possível remover o banco de horários. Arquivo: ' + SavedScheduleBook);
+  end
+  else
+    RestoreUninstallPath(SavedScheduleBook, ScheduleBookPath);
   if SavedUserData = '' then
     Exit;
   if UninstallCompleted and RemoveUserData then

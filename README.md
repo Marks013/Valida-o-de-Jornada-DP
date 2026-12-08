@@ -154,7 +154,7 @@ ValidadorJornada/
 - Instalação x64 no Windows x64 e no Windows 11 Arm64 com emulação x64. Instalação x86 nas edições de 32 bits do Windows 10.
 - Requer Windows 10 build 17763 ou posterior. Isso inclui o Windows 10 22H2 e o Windows 11 26H2. O suporte da Microsoft depende da edição e do ciclo de manutenção do Windows.
 - Para migrar da versão 5.1.x, use o instalador completo. Ele mantém o histórico, o banco de códigos e as regras já salvas.
-- A desinstalação preserva o histórico, os códigos, as configurações e o banco de horários. Na desinstalação interativa, é possível escolher a remoção dos dados do usuário. A desinstalação silenciosa sempre os preserva.
+- Na desinstalação interativa, é possível escolher separadamente a remoção da planilha `Banco Horario.xlsx` e a dos dados do usuário (histórico, códigos e configurações). A desinstalação silenciosa remove a planilha da pasta de instalação e preserva os dados do perfil.
 
 ### Dependências NuGet
 ```xml
@@ -171,12 +171,20 @@ ValidadorJornada/
 - PowerShell 5.1+
 - Inno Setup 6.3 ou posterior para gerar o instalador
 
+O build completo e o patch usam o Obfuscar 3.0.2 em `build/.tools/obfuscar/`. Em outra cópia do projeto, instale a ferramenta na raiz com `dotnet tool install Obfuscar.GlobalTool --tool-path build/.tools/obfuscar --version 3.0.2`.
+
 Defina a variável de ambiente `VALIDADOR_JORNADA_INSTALL_PASSWORD` apenas no ambiente que vai gerar os instaladores protegidos. Use a mesma senha no instalador completo e no patch.
 
 ### Build Completo
+
+No Explorador de Arquivos, abra `build.bat` na pasta do projeto ou `build_full.bat` na subpasta `build`. A janela fica aberta para mostrar o resultado, e o log é salvo em `releases/Logs/`.
+
+Os dois arquivos solicitam a senha do instalador quando ela ainda não está definida. O build completo termina após gravar o instalador em `releases/Output/`.
+
+Para gerar apenas os executáveis pelo terminal, use:
+
 ```batch
-cd build
-build_full.bat
+build\build_full.bat -SkipInstaller
 ```
 
 ### Build Patch (Incremental)
