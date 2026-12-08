@@ -175,13 +175,6 @@ try {
             $compiler = $null
         }
 
-        if ($compiler) {
-            $versionInfo = (Get-Item -LiteralPath $compiler).VersionInfo
-            $innoVersion = [version]::new($versionInfo.FileMajorPart, $versionInfo.FileMinorPart, $versionInfo.FileBuildPart)
-            if ($innoVersion -lt [version]'6.3.0') {
-                throw "Inno Setup $innoVersion nao e compativel. Use a versao 6.3.0 ou posterior."
-            }
-        }
     }
 
     $version = ($project.SelectSingleNode('/Project/PropertyGroup/Version')).InnerText

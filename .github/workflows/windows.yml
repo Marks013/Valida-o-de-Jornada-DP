@@ -47,6 +47,7 @@ jobs:
         run: |
           $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = [guid]::NewGuid().ToString('N')
           ./build/build_release.ps1 -Mode Full -RequireInstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$project = Get-Content src/ValidadorJornada/ValidadorJornada.csproj -Raw
           $version = $project.Project.PropertyGroup.Version
           $setup = "releases/Output/ValidadorJornada_Setup_$version.exe"
