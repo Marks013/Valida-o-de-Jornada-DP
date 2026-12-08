@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -36,6 +37,7 @@ namespace ValidadorJornada.Core.Services
         
         public void GerarRelatorioPDF(RelatorioValidacaoLote relatorio, string caminhoSaida, bool pdfDetalhado = false)
         {
+            var erros = relatorio.LinhasComErro;
             Document.Create(container =>
             {
                 container.Page(page =>
@@ -46,7 +48,7 @@ namespace ValidadorJornada.Core.Services
                     page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial"));
                     
                     page.Header().Element(ComporCabecalho);
-                    page.Content().Element(c => ComporConteudo(c, relatorio, pdfDetalhado));
+                    page.Content().Element(c => ComporConteudo(c, relatorio, erros, pdfDetalhado));
                     page.Footer().AlignCenter().Text(t =>
                     {
                         t.CurrentPageNumber();
@@ -71,15 +73,17 @@ namespace ValidadorJornada.Core.Services
             });
         }
         
-        private void ComporConteudo(IContainer container, RelatorioValidacaoLote relatorio, bool pdfDetalhado)
+        private void ComporConteudo(
+            IContainer container, RelatorioValidacaoLote relatorio,
+            IReadOnlyList<LinhaExcelValidacao> erros, bool pdfDetalhado)
         {
             container.Column(col =>
             {
                 col.Item().PaddingTop(10).Element(c => ComporResumo(c, relatorio));
                 
-                if (relatorio.LinhasComErro.Any())
+                if (erros.Count > 0)
                 {
-                    col.Item().PaddingTop(15).Element(c => ComporErros(c, relatorio));
+                    col.Item().PaddingTop(15).Element(c => ComporErros(c, erros, relatorio.Erros));
                 }
                 
                 if (relatorio.JornadasRepetidas.Any())
@@ -121,13 +125,13 @@ namespace ValidadorJornada.Core.Services
             });
         }
         
-        private void ComporErros(IContainer container, RelatorioValidacaoLote relatorio)
+        private void ComporErros(IContainer container, IReadOnlyList<LinhaExcelValidacao> erros, int totalErros)
         {
-            bool temNomes = relatorio.LinhasComErro.Any(l => !string.IsNullOrWhiteSpace(l.Nome));
+            bool temNomes = erros.Any(l => !string.IsNullOrWhiteSpace(l.Nome));
             
             container.Column(col =>
             {
-                col.Item().Text($"DETALHAMENTO DOS ERROS ({relatorio.Erros})").FontSize(12).Bold();
+                col.Item().Text($"DETALHAMENTO DOS ERROS ({totalErros})").FontSize(12).Bold();
                 col.Item().PaddingTop(5).Table(table =>
                 {
                     if (temNomes)
@@ -146,7 +150,7 @@ namespace ValidadorJornada.Core.Services
                             header.Cell().Background(Colors.Grey.Lighten2).Padding(5).Text("Erro").Bold();
                         });
                         
-                        foreach (var erro in relatorio.LinhasComErro.Take(50))
+                        foreach (var erro in erros.Take(50))
                         {
                             table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(5).Text(erro.IdentificacaoColaborador);
                             table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(5).Text(erro.JornadaCompleta);
@@ -169,7 +173,7 @@ namespace ValidadorJornada.Core.Services
                             header.Cell().Background(Colors.Grey.Lighten2).Padding(5).Text("Erro").Bold();
                         });
                         
-                        foreach (var erro in relatorio.LinhasComErro.Take(50))
+                        foreach (var erro in erros.Take(50))
                         {
                             table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(5).Text(erro.Matricula ?? "");
                             table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(5).Text(erro.JornadaCompleta);
@@ -178,9 +182,9 @@ namespace ValidadorJornada.Core.Services
                     }
                 });
                 
-                if (relatorio.LinhasComErro.Count > 50)
+                if (erros.Count > 50)
                 {
-                    col.Item().PaddingTop(5).Text($"... e mais {relatorio.LinhasComErro.Count - 50} erros")
+                    col.Item().PaddingTop(5).Text($"... e mais {erros.Count - 50} erros")
                         .FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
                 }
             });

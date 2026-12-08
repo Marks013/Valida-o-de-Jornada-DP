@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -32,10 +33,10 @@ namespace ValidadorJornada.ViewModels
             var excelValidator = new ExcelValidatorService(validator);
             _validacaoService = new ValidacaoLoteService(excelValidator);
             
-            SelecionarArquivoCommand = new RelayCommand(SelecionarArquivo);
+            SelecionarArquivoCommand = new RelayCommand(SelecionarArquivo, () => !Processando);
             ValidarCommand = new AsyncCommand(ExecutarValidacao, () => PodeValidar);
-            GerarRelatorioCommand = new RelayCommand(GerarRelatorio, () => _relatorioAtual != null);
-            AbrirArquivoCommand = new RelayCommand(AbrirArquivo, () => !string.IsNullOrEmpty(_caminhoArquivo));
+            GerarRelatorioCommand = new AsyncCommand(GerarRelatorio, () => _relatorioAtual != null && !Processando);
+            AbrirArquivoCommand = new RelayCommand(AbrirArquivo, () => !string.IsNullOrEmpty(_caminhoArquivo) && !Processando);
         }
         
         public ICommand SelecionarArquivoCommand { get; }
@@ -115,6 +116,7 @@ namespace ValidadorJornada.ViewModels
                 _processando = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(PodeValidar));
+                CommandManager.InvalidateRequerySuggested();
             }
         }
         
@@ -142,9 +144,9 @@ namespace ValidadorJornada.ViewModels
             }
         }
         
-        private async System.Threading.Tasks.Task ExecutarValidacao()
+        private async Task ExecutarValidacao()
         {
-            if (string.IsNullOrEmpty(_caminhoArquivo)) return;
+            if (!PodeValidar) return;
             
             try
             {
@@ -201,9 +203,10 @@ namespace ValidadorJornada.ViewModels
             }
         }
         
-        private void GerarRelatorio()
+        private async Task GerarRelatorio()
         {
-            if (_relatorioAtual == null) return;
+            var relatorio = _relatorioAtual;
+            if (relatorio == null || Processando) return;
             
             try
             {
@@ -215,7 +218,12 @@ namespace ValidadorJornada.ViewModels
                 
                 if (dialog.ShowDialog() == true)
                 {
-                    _validacaoService.GerarRelatorioPDF(_relatorioAtual, dialog.FileName, _pdfDetalhado);
+                    var caminhoSaida = dialog.FileName;
+                    var pdfDetalhado = _pdfDetalhado;
+                    Processando = true;
+                    MensagemProgresso = "Gerando relatório PDF...";
+                    await Task.Run(() => _validacaoService.GerarRelatorioPDF(relatorio, caminhoSaida, pdfDetalhado));
+                    MensagemProgresso = "Relatório PDF gerado.";
                     
                     var result = MessageBox.Show(
                         "Relatório PDF gerado com sucesso!\n\nDeseja abrir o arquivo?",
@@ -227,7 +235,7 @@ namespace ValidadorJornada.ViewModels
                     {
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                         {
-                            FileName = dialog.FileName,
+                            FileName = caminhoSaida,
                             UseShellExecute = true
                         });
                     }
@@ -235,11 +243,16 @@ namespace ValidadorJornada.ViewModels
             }
             catch (Exception ex)
             {
+                MensagemProgresso = "Erro ao gerar relatório";
                 MessageBox.Show(
                     $"Erro ao gerar relatório:\n{ex.Message}",
                     "Erro",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
+            }
+            finally
+            {
+                Processando = false;
             }
         }
         

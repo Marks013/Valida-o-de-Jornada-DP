@@ -173,7 +173,7 @@ Resumido ←──────────────────────�
 
 ### Você Precisa Ter:
 - ✅ Windows
-- ✅ .NET 8 SDK
+- ✅ .NET 10 SDK
 - ✅ PowerShell
 - ✅ Projeto ValidadorJornada em `C:\Users\user\Desktop\ValidadorJornada`
 - ✅ Arquivos *Tests.cs (6 arquivos)
@@ -188,7 +188,7 @@ Resumido ←──────────────────────�
 
 - [ ] Li o INDEX.md
 - [ ] Li o RESUMO_EXECUTIVO.md
-- [ ] Tenho .NET 8 instalado (`dotnet --version`)
+- [ ] Tenho .NET 10 instalado (`dotnet --version`)
 - [ ] Estou no diretório do projeto
 - [ ] Tenho os 6 arquivos *Tests.cs
 - [ ] Tenho o script setup-testes.ps1

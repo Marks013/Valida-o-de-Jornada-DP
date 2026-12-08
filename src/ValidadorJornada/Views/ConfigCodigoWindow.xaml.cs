@@ -14,9 +14,9 @@ namespace ValidadorJornada.Views
     public partial class ConfigCodigoWindow : Window
     {
         private readonly CodigoService _codigoService;
-        private readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
         private CancellationTokenSource? _cancellationToken;
-        private bool _isProcessing = false;
+        private bool _isProcessing;
+        private bool _fecharAposProcessamento;
 
         public ConfigCodigoWindow(CodigoService codigoService, ConfigService configService)
         {
@@ -190,16 +190,12 @@ namespace ValidadorJornada.Views
             if (_isProcessing) return;
 
             bool shouldClose = false;
-
-            await _semaphore.WaitAsync();
-            
+            _isProcessing = true;
             try
             {
-                _isProcessing = true;
                 btnSalvar.IsEnabled = false;
                 btnSelecionar.IsEnabled = false;
                 abaRegrasJornada.IsEnabled = false;
-                _cancellationToken = new CancellationTokenSource();
 
                 if (rbDesativado.IsChecked == true)
                 {
@@ -223,10 +219,8 @@ namespace ValidadorJornada.Views
 
                         shouldClose = true;
                     }
-                    return;
                 }
-
-                if (rbAtivado.IsChecked == true)
+                else if (rbAtivado.IsChecked == true)
                 {
                     if (string.IsNullOrWhiteSpace(txtArquivo.Text))
                     {
@@ -239,7 +233,8 @@ namespace ValidadorJornada.Views
                         return;
                     }
 
-                    shouldClose = await ImportarArquivoAsync(txtArquivo.Text);
+                    _cancellationToken = new CancellationTokenSource();
+                    shouldClose = await ImportarArquivoAsync(txtArquivo.Text, _cancellationToken.Token);
                 }
             }
             catch (Exception ex)
@@ -258,70 +253,35 @@ namespace ValidadorJornada.Views
                 btnSelecionar.IsEnabled = true;
                 abaRegrasJornada.IsEnabled = true;
                 
-                if (_cancellationToken != null)
-                {
-                    _cancellationToken.Dispose();
-                    _cancellationToken = null;
-                }
-                
-                _semaphore.Release();
+                _cancellationToken?.Dispose();
+                _cancellationToken = null;
             }
             
-            if (shouldClose)
+            if (shouldClose || _fecharAposProcessamento)
             {
                 Close();
             }
         }
 
-        private async Task<bool> ImportarArquivoAsync(string caminhoArquivo)
+        private async Task<bool> ImportarArquivoAsync(string caminhoArquivo, CancellationToken cancelamento)
         {
             pnlProgresso.Visibility = Visibility.Visible;
+            progressBar.IsIndeterminate = true;
             progressBar.Value = 0;
             txtProgresso.Text = "Importando arquivo...";
-            txtDetalhesProgresso.Text = "Iniciando...";
+            txtDetalhesProgresso.Text = "";
 
             try
             {
-                var progress = new Progress<(int current, int total)>(p =>
-                {
-                    Dispatcher.Invoke(() =>
-                    {
-                        if (p.total > 0)
-                        {
-                            progressBar.Maximum = p.total;
-                            progressBar.Value = p.current;
-                            txtDetalhesProgresso.Text = $"{p.current} de {p.total} linhas processadas";
-                            
-                            var percentual = (p.current * 100) / p.total;
-                            txtProgresso.Text = $"Importando... {percentual}%";
-                        }
-                    });
-                });
+                var result = await Task.Run(
+                    () => _codigoService.ImportarArquivo(caminhoArquivo, cancelamento), cancelamento);
+                if (!result.Sucesso)
+                    throw new InvalidOperationException(result.Mensagem);
 
-                var result = await Task.Run(() =>
-                {
-                    var importResult = _codigoService.ImportarArquivo(caminhoArquivo);
-                    
-                    if (importResult.TotalLinhas > 0)
-                    {
-                        for (int i = 0; i <= importResult.TotalLinhas; i += Math.Max(1, importResult.TotalLinhas / 20))
-                        {
-                            if (_cancellationToken?.IsCancellationRequested == true)
-                                break;
-                                
-                            ((IProgress<(int, int)>)progress).Report((i, importResult.TotalLinhas));
-                            Thread.Sleep(50);
-                        }
-                    }
-                    
-                    return importResult;
-                }, _cancellationToken?.Token ?? CancellationToken.None);
-
+                progressBar.IsIndeterminate = false;
                 progressBar.Value = progressBar.Maximum;
                 txtProgresso.Text = "Importação concluída!";
                 txtDetalhesProgresso.Text = $"{result.TotalImportado} códigos importados com sucesso";
-
-                await Task.Delay(1500);
 
                 MessageBox.Show(
                     $"Códigos importados com sucesso!\n\n" +
@@ -357,50 +317,27 @@ namespace ValidadorJornada.Views
             }
             finally
             {
-                await Task.Delay(1000);
+                progressBar.IsIndeterminate = false;
                 pnlProgresso.Visibility = Visibility.Collapsed;
             }
         }
 
         private void BtnCancelar_Click(object sender, RoutedEventArgs e)
         {
-            if (_isProcessing)
-            {
-                _cancellationToken?.Cancel();
-            }
-            
             Close();
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
-            if (_isProcessing)
-            {
-                var result = MessageBox.Show(
-                    "Importação em andamento. Deseja cancelar?",
-                    "Confirmar",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning
-                );
-
-                if (result == MessageBoxResult.No)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                
-                _cancellationToken?.Cancel();
-            }
-            
             base.OnClosing(e);
-        }
+            if (e.Cancel || !_isProcessing) return;
 
-        protected override void OnClosed(EventArgs e)
-        {
-            base.OnClosed(e);
-            
-            _cancellationToken?.Dispose();
-            _semaphore?.Dispose();
+            e.Cancel = true;
+            if (_cancellationToken == null || _fecharAposProcessamento) return;
+
+            _fecharAposProcessamento = true;
+            txtProgresso.Text = "Cancelando importação...";
+            _cancellationToken.Cancel();
         }
     }
 }

@@ -203,8 +203,12 @@ namespace ValidadorJornada.Core.Services
             }
         }
 
-        public ImportResult ImportarArquivo(string caminhoArquivo)
+        public ImportResult ImportarArquivo(string caminhoArquivo) =>
+            ImportarArquivo(caminhoArquivo, CancellationToken.None);
+
+        public ImportResult ImportarArquivo(string caminhoArquivo, CancellationToken cancelamento)
         {
+            cancelamento.ThrowIfCancellationRequested();
             var result = new ImportResult();
             
             if (_disposed)
@@ -223,10 +227,10 @@ namespace ValidadorJornada.Core.Services
             {
                 case ".xlsx":
                 case ".xls":
-                    codigosImportados = ImportarExcel(caminhoArquivo, result);
+                    codigosImportados = ImportarExcel(caminhoArquivo, result, cancelamento);
                     break;
                 case ".csv":
-                    codigosImportados = ImportarCsv(caminhoArquivo, result);
+                    codigosImportados = ImportarCsv(caminhoArquivo, result, cancelamento);
                     break;
                 case ".json":
                     codigosImportados = ImportarJson(caminhoArquivo);
@@ -235,6 +239,7 @@ namespace ValidadorJornada.Core.Services
                     throw new InvalidOperationException("Formato não suportado. Use .xlsx, .xls, .csv ou .json");
             }
 
+            cancelamento.ThrowIfCancellationRequested();
             if (codigosImportados == null || codigosImportados.Count == 0)
                 throw new InvalidOperationException("Nenhum código encontrado no arquivo");
 
@@ -246,14 +251,15 @@ namespace ValidadorJornada.Core.Services
             
             try
             {
-                var codigosAtuais = CarregarCodigos();
+                var codigosAtuais = new Dictionary<string, string>(CarregarCodigos());
                 foreach (var item in codigosImportados)
                 {
+                    cancelamento.ThrowIfCancellationRequested();
                     codigosAtuais[item.Key] = item.Value;
                 }
 
+                cancelamento.ThrowIfCancellationRequested();
                 PersistirCodigos(codigosAtuais);
-                InvalidarCache();
                 
                 result.TotalImportado = codigosImportados.Count;
                 result.Sucesso = true;
@@ -286,7 +292,8 @@ namespace ValidadorJornada.Core.Services
             _cacheCodigos = codigos;
         }
 
-        private Dictionary<string, string> ImportarExcel(string caminhoArquivo, ImportResult result)
+        private Dictionary<string, string> ImportarExcel(
+            string caminhoArquivo, ImportResult result, CancellationToken cancelamento)
         {
             var codigos = new Dictionary<string, string>();
             
@@ -297,6 +304,7 @@ namespace ValidadorJornada.Core.Services
                 
                 foreach (var (codigo, horarios) in dados)
                 {
+                    cancelamento.ThrowIfCancellationRequested();
                     if (!string.IsNullOrWhiteSpace(codigo) && !string.IsNullOrWhiteSpace(horarios))
                     {
                         var horarioNormalizado = HorarioNormalizer.Normalizar(horarios);
@@ -307,23 +315,23 @@ namespace ValidadorJornada.Core.Services
 
                 return codigos;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 throw new InvalidOperationException($"Erro ao ler Excel: {ex.Message}", ex);
             }
         }
 
-        private Dictionary<string, string> ImportarCsv(string caminhoArquivo, ImportResult result)
+        private Dictionary<string, string> ImportarCsv(
+            string caminhoArquivo, ImportResult result, CancellationToken cancelamento)
         {
             var codigos = new Dictionary<string, string>();
-            var linhas = File.ReadAllLines(caminhoArquivo, System.Text.Encoding.UTF8);
-            result.TotalLinhas = linhas.Length;
-            
-            int startIndex = _skipHeaders && linhas.Length > 0 ? 1 : 0;
-            
-            for (int i = startIndex; i < linhas.Length; i++)
+            foreach (var linha in File.ReadLines(caminhoArquivo, System.Text.Encoding.UTF8))
             {
-                var linha = linhas[i];
+                cancelamento.ThrowIfCancellationRequested();
+                result.TotalLinhas++;
+                if (_skipHeaders && result.TotalLinhas == 1)
+                    continue;
+
                 if (string.IsNullOrWhiteSpace(linha))
                     continue;
 

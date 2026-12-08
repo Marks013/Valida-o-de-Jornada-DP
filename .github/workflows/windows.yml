@@ -1,0 +1,63 @@
+name: Build e testes do Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes ${{ matrix.arquitetura }}
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        arquitetura: [x64, x86]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          architecture: ${{ matrix.arquitetura }}
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-${{ matrix.arquitetura }}
+      - name: Validar regras e geração de PDF
+        env:
+          VALIDADOR_TEST_ARCH: ${{ matrix.arquitetura }}
+        run: dotnet test tests/ValidadorJornada.Tests/ValidadorJornada.Tests.csproj --configuration Release --arch $env:VALIDADOR_TEST_ARCH
+
+  instalador:
+    name: Compilar instalador x86 e x64
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Publicar as duas arquiteturas e verificar o instalador
+        run: |
+          $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = [guid]::NewGuid().ToString('N')
+          ./build/build_release.ps1 -Mode Full -RequireInstaller
+          [xml]$project = Get-Content src/ValidadorJornada/ValidadorJornada.csproj -Raw
+          $version = $project.Project.PropertyGroup.Version
+          $setup = "releases/Output/ValidadorJornada_Setup_$version.exe"
+          $directory = Join-Path $env:RUNNER_TEMP 'ValidadorJornada-instalado'
+          $parameters = @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-',
+            ('/DIR="{0}"' -f $directory),
+            ('/PASSWORD={0}' -f $env:VALIDADOR_JORNADA_INSTALL_PASSWORD)
+          )
+          $result = Start-Process -FilePath $setup -ArgumentList $parameters -PassThru -Wait -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "O instalador retornou $($result.ExitCode)." }
+          $installed = (Get-FileHash -LiteralPath (Join-Path $directory 'ValidadorJornada.exe')).Hash
+          $published = (Get-FileHash -LiteralPath "releases/$version/x64/ValidadorJornada.exe").Hash
+          if ($installed -ne $published) { throw 'O instalador selecionou o executável incorreto para o Windows x64.' }

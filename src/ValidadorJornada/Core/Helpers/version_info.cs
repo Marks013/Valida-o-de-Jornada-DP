@@ -40,6 +40,6 @@ namespace ValidadorJornada.Core.Helpers
 
         public static string FullVersion => $"v{Version}";
         
-        public static string FullVersionWithDate => $"v{Version} ({BuildDate})";
+        public static string FullVersionWithDate => $"v{Version} ({BuildDate}) · {(Environment.Is64BitProcess ? "x64" : "x86")}";
     }
 }

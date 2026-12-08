@@ -1,6 +1,6 @@
 # Validador de Jornada DP
 
-Sistema desktop para validação de jornadas de trabalho conforme CLT, desenvolvido em WPF .NET 8.
+Sistema desktop para validação de jornadas de trabalho conforme CLT, desenvolvido em WPF no .NET 10 LTS.
 
 ## 📋 Visão Geral
 
@@ -146,24 +146,31 @@ ValidadorJornada/
 ## 🔧 Tecnologias
 
 ### Runtime
-- **.NET 8.0 Windows**
+- **.NET 10 LTS**
 - **WPF** (Windows Presentation Foundation)
 - **MVVM Pattern**
+
+### Compatibilidade
+
+- Um único instalador detecta a arquitetura do Windows e inclui o aplicativo e o .NET Desktop Runtime correspondentes.
+- Instalação x64 no Windows x64 e no Windows 11 Arm64 com emulação x64. Instalação x86 nas edições de 32 bits do Windows 10.
+- Requer Windows 10 build 17763 ou posterior. Isso inclui o Windows 10 22H2 e o Windows 11 26H2. O suporte da Microsoft depende da edição e do ciclo de manutenção do Windows.
+- Para migrar da versão 5.1.x, use o instalador completo. Ele mantém o histórico, o banco de códigos e as regras já salvas.
 
 ### Dependências NuGet
 ```xml
 <PackageReference Include="ExcelDataReader" Version="3.6.0" />
 <PackageReference Include="ExcelDataReader.DataSet" Version="3.6.0" />
-<PackageReference Include="QuestPDF" Version="2024.3.0" />
+    <PackageReference Include="QuestPDF" Version="2024.3.10" />
     <PackageReference Include="EPPlus" Version="7.5.4" />
 ```
 
 ## 🚀 Build
 
 ### Requisitos
-- .NET 8 SDK
+- .NET 10 SDK
 - PowerShell 5.1+
-- Inno Setup 6 (opcional)
+- Inno Setup 6.3 ou posterior para gerar o instalador
 
 Defina a variável de ambiente `VALIDADOR_JORNADA_INSTALL_PASSWORD` apenas no ambiente que vai gerar os instaladores protegidos. Use a mesma senha no instalador completo e no patch.
 
@@ -179,18 +186,14 @@ cd build
 build_patch.bat
 ```
 
-**Processo**:
-1. Detecta .NET 8 SDK
-2. Extrai versão do `.csproj`
-3. Restaura dependências
-4. Compila (Release, win-x64)
-5. Gera checksums SHA256
-6. Cria instalador (Inno Setup)
+O build publica e confere os executáveis, o runtime e a biblioteca nativa de PDF para `win-x64` e `win-x86`. O script de patch exige que a base e o destino usem a mesma linha do .NET. Ao migrar para outra linha do .NET, gere um instalador completo.
 
 **Saída**:
-- `releases/{version}/` - Build completo
+- `releases/{version}/x64/` e `releases/{version}/x86/` - Builds completos
 - `releases/patch_{version}/` - Patch incremental
 - `releases/Output/` - Instaladores
+
+Execute `build\build_test.bat` para rodar os testes. A validação no GitHub roda a suíte e gera PDFs com processos x64 e x86 antes da distribuição.
 
 ## 📝 Configuração
 
@@ -411,7 +414,7 @@ releases/
 ## 🐛 Troubleshooting
 
 **Erro: ".NET SDK não encontrado"**
-→ Instalar .NET 8 SDK
+→ Instalar o SDK .NET 10 para compilar o projeto
 
 **Erro: "Arquivo corrompido"**
 → Verificar backup `.corrupted_*.bak`
@@ -433,7 +436,7 @@ releases/
 
 ---
 
-**Versão**: 5.1.4
+**Versão**: 5.2.0
 **Autor**: Samuel Fernandes - DP  
 **Data**: Outubro 2025  
 **Licença**: Uso interno

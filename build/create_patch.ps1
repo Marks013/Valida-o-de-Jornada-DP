@@ -1,236 +1,122 @@
-﻿param(
+param(
+    [Parameter(Mandatory = $true)]
     [string]$BaseVersion,
+    [Parameter(Mandatory = $true)]
     [string]$NewVersion,
+    [Parameter(Mandatory = $true)]
     [string]$BasePath,
+    [Parameter(Mandatory = $true)]
     [string]$NewPathX64,
+    [Parameter(Mandatory = $true)]
     [string]$NewPathX86,
+    [Parameter(Mandatory = $true)]
     [string]$OutputPath
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 
-Write-Host "Criando patch inteligente (somente arquivos da aplicacao)..." -ForegroundColor Cyan
-Write-Host "Base: $BaseVersion -> Nova: $NewVersion" -ForegroundColor White
-
-# Validar parametros
-if (-not $BaseVersion -or -not $NewVersion -or -not $BasePath -or -not $OutputPath) {
-    Write-Host "ERRO: Parametros obrigatorios faltando" -ForegroundColor Red
-    exit 1
+function Get-PublishedFramework([string]$PublishPath) {
+    $configPath = Join-Path $PublishPath 'ValidadorJornada.runtimeconfig.json'
+    if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+        throw "Publicacao sem ValidadorJornada.runtimeconfig.json: $PublishPath"
+    }
+    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $framework = $config.runtimeOptions.tfm
+    if ($framework -notmatch '^net[0-9]+\.[0-9]+$') {
+        throw "Framework invalido na publicacao: $PublishPath"
+    }
+    return $framework
 }
 
-# Verificar caminhos
-if (-not (Test-Path $BasePath)) {
-    Write-Host "ERRO: Caminho base nao existe: $BasePath" -ForegroundColor Red
-    exit 1
-}
+function Copy-PublishedChanges([string]$NewPath, [string]$BaseArch, [string]$Destination) {
+    $newFiles = [System.Collections.Generic.List[string]]::new()
+    $modifiedFiles = [System.Collections.Generic.List[string]]::new()
+    $checksums = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in Get-ChildItem -LiteralPath $NewPath -Recurse -File) {
+        $relativePath = $file.FullName.Substring($NewPath.Length + 1)
+        if ($relativePath -eq 'checksums.sha256') {
+            continue
+        }
+        $baseFile = Get-Item -LiteralPath (Join-Path $BaseArch $relativePath) -ErrorAction SilentlyContinue
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        if ($baseFile -and $file.Length -eq $baseFile.Length -and
+            $hash -eq (Get-FileHash -LiteralPath $baseFile.FullName -Algorithm SHA256).Hash) {
+            continue
+        }
 
-if (-not (Test-Path $NewPathX64)) {
-    Write-Host "ERRO: Caminho x64 nao existe: $NewPathX64" -ForegroundColor Red
-    exit 1
-}
-
-if (-not (Test-Path $NewPathX86)) {
-    Write-Host "ERRO: Caminho x86 nao existe: $NewPathX86" -ForegroundColor Red
-    exit 1
-}
-
-# ===== LISTA DE ARQUIVOS DA APLICACAO (NAO DO RUNTIME) =====
-$appFiles = @(
-    'ValidadorJornada.exe',
-    'ValidadorJornada.dll',
-    'ValidadorJornada.deps.json',
-    'ValidadorJornada.runtimeconfig.json',
-    
-    # Dependencias NuGet que VOCE instalou (nao sao do .NET runtime)
-    'ExcelDataReader.dll',
-    'ExcelDataReader.DataSet.dll',
-    'QuestPDF.dll',
-    'EPPlus.dll',
-    'System.Security.Cryptography.Pkcs.dll',
-    'System.Formats.Asn1.dll',
-    'SkiaSharp.dll',
-    'HarfBuzzSharp.dll',
-    'System.Text.Json.dll',  # Versao especifica do seu projeto
-    
-    # Recursos
-    'Resources\*'
-)
-
-# Criar estrutura
-$outX64 = Join-Path $OutputPath "x64"
-$outX86 = Join-Path $OutputPath "x86"
-
-if (Test-Path $OutputPath) {
-    Remove-Item $OutputPath -Recurse -Force
-}
-New-Item -Path $outX64 -ItemType Directory -Force | Out-Null
-New-Item -Path $outX86 -ItemType Directory -Force | Out-Null
-
-$totalCopied = 0
-$newFiles = @()
-$modifiedFiles = @()
-
-# Funcao para comparar e copiar APENAS arquivos da aplicacao
-function Copy-AppFilesOnly {
-    param(
-        [string]$NewPath, 
-        [string]$BaseArch, 
-        [string]$OutPath,
-        [string]$Architecture
-    )
-    
-    $copied = 0
-    $archNewFiles = @()
-    $archModifiedFiles = @()
-    
-    Write-Host "`n  Analisando $Architecture (somente arquivos da aplicacao)..." -ForegroundColor White
-    
-    foreach ($pattern in $script:appFiles) {
-        if ($pattern -eq 'Resources\*') {
-            $resourcePath = Join-Path $NewPath 'Resources'
-            $files = Get-ChildItem -LiteralPath $resourcePath -Recurse -File -ErrorAction SilentlyContinue
+        $target = Join-Path $Destination $relativePath
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $target
+        $checksums.Add("$hash  $relativePath")
+        if ($baseFile) {
+            $modifiedFiles.Add($relativePath)
         } else {
-            $files = Get-ChildItem -LiteralPath $NewPath -Filter $pattern -File
-        }
-        
-        foreach ($file in $files) {
-            $rel = $file.FullName.Substring($NewPath.Length + 1)
-            $baseFile = Join-Path $BaseArch $rel
-            
-            $shouldCopy = $false
-            $fileStatus = ""
-            
-            if (-not (Test-Path $baseFile)) {
-                $shouldCopy = $true
-                $fileStatus = "NOVO"
-                $archNewFiles += $rel
-            } else {
-                $newHash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-                $baseHash = (Get-FileHash $baseFile -Algorithm SHA256).Hash
-                if ($newHash -ne $baseHash) {
-                    $shouldCopy = $true
-                    $fileStatus = "MODIFICADO"
-                    $archModifiedFiles += $rel
-                }
-            }
-            
-            if ($shouldCopy) {
-                $dest = Join-Path $OutPath $rel
-                $destDir = Split-Path $dest -Parent
-                if (-not (Test-Path $destDir)) {
-                    New-Item -Path $destDir -ItemType Directory -Force | Out-Null
-                }
-                Copy-Item $file.FullName $dest -Force
-                $copied++
-                
-                if ($fileStatus -eq "NOVO") {
-                    Write-Host "    + $rel" -ForegroundColor Green
-                } else {
-                    Write-Host "    * $rel" -ForegroundColor Yellow
-                }
-            }
+            $newFiles.Add($relativePath)
         }
     }
-    
-    if ($copied -eq 0) {
-        Write-Host "  Nenhum arquivo da aplicacao foi modificado!" -ForegroundColor Cyan
-    } else {
-        Write-Host "  Total $Architecture : $copied arquivos ($($archNewFiles.Count) novos, $($archModifiedFiles.Count) modificados)" -ForegroundColor Cyan
+
+    if ($checksums.Count -gt 0) {
+        $checksums | Set-Content -LiteralPath (Join-Path $Destination 'checksums.sha256') -Encoding UTF8
     }
-    
     return @{
-        Count = $copied
-        NewFiles = $archNewFiles
-        ModifiedFiles = $archModifiedFiles
+        totalFiles = $checksums.Count
+        newFiles = $newFiles.ToArray()
+        modifiedFiles = $modifiedFiles.ToArray()
     }
 }
 
-# Processar x64
-Write-Host "`nProcessando arquitetura x64..." -ForegroundColor Yellow
-$baseX64 = Join-Path $BasePath "x64"
-$resultX64 = Copy-AppFilesOnly -NewPath $NewPathX64 -BaseArch $baseX64 -OutPath $outX64 -Architecture "x64"
-$totalCopied += $resultX64.Count
+$baseRoot = (Resolve-Path -LiteralPath $BasePath).ProviderPath.TrimEnd('\')
+$baseX64 = (Resolve-Path -LiteralPath (Join-Path $baseRoot 'x64')).ProviderPath.TrimEnd('\')
+$baseX86 = (Resolve-Path -LiteralPath (Join-Path $baseRoot 'x86')).ProviderPath.TrimEnd('\')
+$newX64 = (Resolve-Path -LiteralPath $NewPathX64).ProviderPath.TrimEnd('\')
+$newX86 = (Resolve-Path -LiteralPath $NewPathX86).ProviderPath.TrimEnd('\')
+$output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath).TrimEnd('\')
+$outputPrefix = "$output\"
+foreach ($source in @($baseRoot, $newX64, $newX86)) {
+    $sourcePrefix = "$source\"
+    if ($sourcePrefix.StartsWith($outputPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        $outputPrefix.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A pasta do patch deve ser separada das publicacoes comparadas.'
+    }
+}
 
-# Processar x86
-Write-Host "`nProcessando arquitetura x86..." -ForegroundColor Yellow
-$baseX86 = Join-Path $BasePath "x86"
-$resultX86 = Copy-AppFilesOnly -NewPath $NewPathX86 -BaseArch $baseX86 -OutPath $outX86 -Architecture "x86"
-$totalCopied += $resultX86.Count
+$framework = Get-PublishedFramework $newX64
+if ((Get-PublishedFramework $newX86) -ne $framework -or
+    (Get-PublishedFramework $baseX64) -ne $framework -or
+    (Get-PublishedFramework $baseX86) -ne $framework) {
+    throw 'O framework .NET mudou. Use o instalador completo para atualizar esta versao.'
+}
 
-if ($totalCopied -eq 0) {
-    Write-Host "`n========================================" -ForegroundColor Yellow
-    Write-Host "NENHUMA ALTERACAO DETECTADA" -ForegroundColor Yellow
-    Write-Host "========================================" -ForegroundColor Yellow
-    Write-Host "As versoes $BaseVersion e $NewVersion sao identicas." -ForegroundColor White
-    Write-Host "Nao e necessario criar patch." -ForegroundColor White
-    Write-Host "========================================`n" -ForegroundColor Yellow
-    
-    # Limpar pasta vazia
-    Remove-Item $OutputPath -Recurse -Force
+if (Test-Path -LiteralPath $output) {
+    $oldManifestPath = Join-Path $output 'manifest.json'
+    if (-not (Test-Path -LiteralPath $oldManifestPath -PathType Leaf)) {
+        throw "A pasta de saida ja existe e nao contem manifesto de patch: $output"
+    }
+    $oldManifest = Get-Content -LiteralPath $oldManifestPath -Raw | ConvertFrom-Json
+    if ($oldManifest.version -ne $NewVersion -or $oldManifest.patchType -notin @('application-only', 'same-framework')) {
+        throw "A pasta de saida pertence a outro pacote: $output"
+    }
+    Remove-Item -LiteralPath $output -Recurse -Force
+}
+
+Write-Host "Criando patch $BaseVersion -> $NewVersion ($framework)..."
+$x64 = Copy-PublishedChanges $newX64 $baseX64 (Join-Path $output 'x64')
+$x86 = Copy-PublishedChanges $newX86 $baseX86 (Join-Path $output 'x86')
+$total = $x64.totalFiles + $x86.totalFiles
+if ($total -eq 0) {
+    Write-Host 'Nenhum arquivo modificado.'
     exit 0
 }
 
-# Criar manifesto detalhado
-$manifest = @{
+$manifest = [ordered]@{
     version = $NewVersion
     baseVersion = $BaseVersion
-    buildDate = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    patchType = "application-only"
-    x64 = @{
-        totalFiles = $resultX64.Count
-        newFiles = $resultX64.NewFiles
-        modifiedFiles = $resultX64.ModifiedFiles
-    }
-    x86 = @{
-        totalFiles = $resultX86.Count
-        newFiles = $resultX86.NewFiles
-        modifiedFiles = $resultX86.ModifiedFiles
-    }
-    totalFiles = $totalCopied
+    targetFramework = $framework
+    buildDate = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    patchType = 'same-framework'
+    x64 = $x64
+    x86 = $x86
+    totalFiles = $total
 }
-
-$manifestPath = Join-Path $OutputPath "manifest.json"
-$manifest | ConvertTo-Json -Depth 3 | Out-File $manifestPath -Encoding UTF8
-
-# Gerar checksums para o patch
-Write-Host "`nGerando checksums do patch..." -ForegroundColor White
-
-# Checksum x64
-if (Test-Path $outX64) {
-    $files = Get-ChildItem $outX64 -Recurse -File
-    if ($files) {
-        $checksums = @()
-        foreach ($f in $files) {
-            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
-            $rel = $f.FullName.Replace("$outX64\", "")
-            $checksums += "$hash  $rel"
-        }
-        $checksums | Out-File "$outX64\checksums.sha256" -Encoding UTF8
-    }
-}
-
-# Checksum x86
-if (Test-Path $outX86) {
-    $files = Get-ChildItem $outX86 -Recurse -File
-    if ($files) {
-        $checksums = @()
-        foreach ($f in $files) {
-            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
-            $rel = $f.FullName.Replace("$outX86\", "")
-            $checksums += "$hash  $rel"
-        }
-        $checksums | Out-File "$outX86\checksums.sha256" -Encoding UTF8
-    }
-}
-
-Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "PATCH CRIADO COM SUCESSO" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Versao: $BaseVersion -> $NewVersion" -ForegroundColor White
-Write-Host "Tipo: Somente arquivos da aplicacao" -ForegroundColor White
-Write-Host "x64: $($resultX64.Count) arquivos" -ForegroundColor White
-Write-Host "x86: $($resultX86.Count) arquivos" -ForegroundColor White
-Write-Host "Total: $totalCopied arquivos no patch" -ForegroundColor Yellow
-Write-Host "========================================`n" -ForegroundColor Cyan
-
-exit 0
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'manifest.json') -Encoding UTF8
+Write-Host "Patch criado em $output. x64: $($x64.totalFiles) arquivo(s), x86: $($x86.totalFiles) arquivo(s)."

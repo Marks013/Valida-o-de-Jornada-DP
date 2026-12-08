@@ -1,4 +1,6 @@
-# Sistema de Patches - Validador de Jornada DP v4.1.x
+# Sistema de patches do Validador de Jornada DP
+
+Para atualizar da linha 5.1.x (.NET 8) para 5.2.0 (.NET 10), execute o instalador completo. Use um patch apenas quando a versão base e a nova versão usarem a mesma linha do .NET nas duas arquiteturas.
 
 ## Fluxo de Trabalho
 
