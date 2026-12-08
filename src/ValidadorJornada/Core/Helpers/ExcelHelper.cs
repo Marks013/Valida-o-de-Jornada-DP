@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -43,18 +42,5 @@ namespace ValidadorJornada.Core.Helpers
             return lista;
         }
 
-        public static bool ValidarFormato(string caminhoArquivo)
-        {
-            try
-            {
-                using var stream = File.Open(caminhoArquivo, FileMode.Open, FileAccess.Read);
-                using var reader = ExcelReaderFactory.CreateReader(stream);
-                return reader.FieldCount >= 2;
-            }
-            catch
-            {
-                return false;
-            }
-        }
     }
 }

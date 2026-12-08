@@ -90,24 +90,6 @@ namespace ValidadorJornada.Core.Services
             }
         }
 
-        public Dictionary<string, string> ObterTodosCodigos()
-        {
-            if (_disposed) return new Dictionary<string, string>();
-            
-            if (!_lock.TryEnterReadLock(1000))
-                return new Dictionary<string, string>();
-                
-            try
-            {
-                return new Dictionary<string, string>(CarregarCodigos());
-            }
-            finally
-            {
-                if (_lock.IsReadLockHeld)
-                    _lock.ExitReadLock();
-            }
-        }
-
         public void RemoverCodigo(string horarios)
         {
             if (_disposed) return;

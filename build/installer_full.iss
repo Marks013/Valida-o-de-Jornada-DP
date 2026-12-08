@@ -54,7 +54,7 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDesc
 [Files]
 Source: "{#SourcePath}..\tools\RollbackHelper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\tools\RollbackHelper.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 Source: "{#SourcePath}..\releases\{#MyAppVersion}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs solidbreak; Excludes: "checksums.sha256"; Check: Is64BitInstallMode
 Source: "{#SourcePath}..\releases\{#MyAppVersion}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs solidbreak; Excludes: "checksums.sha256"; Check: not Is64BitInstallMode
@@ -71,6 +71,8 @@ Type: files; Name: "{app}\checksums.sha256"
 Type: files; Name: "{app}\mscordaccore*.dll"
 
 [Code]
+#include "installer_uninstall.iss"
+
 function InitializeSetup(): Boolean;
 var
   UninstallKey: String;
@@ -101,20 +103,5 @@ begin
     AppDataPath := ExpandConstant('{userappdata}\ValidadorJornada');
     if not DirExists(AppDataPath) then
       CreateDir(AppDataPath);
-  end;
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  AppDataPath: String;
-begin
-  if CurUninstallStep = usPostUninstall then
-  begin
-    AppDataPath := ExpandConstant('{userappdata}\ValidadorJornada');
-    if DirExists(AppDataPath) then
-    begin
-      if MsgBox('Remover histórico, códigos e configurações do usuário?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-        DelTree(AppDataPath, True, True, True);
-    end;
   end;
 end;

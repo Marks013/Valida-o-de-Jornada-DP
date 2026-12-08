@@ -15,7 +15,6 @@ namespace ValidadorJornada.Core.Services
         private DateTime _ultimaAtualizacaoCache;
         private readonly ReaderWriterLockSlim _lock = new ReaderWriterLockSlim();
         private readonly int _cacheMinutos;
-        private string? _jornadaPrincipalPendente = null;
         private bool _disposed = false;
 
         public HistoricoService(int cacheMinutos = 30) : this(
@@ -29,22 +28,6 @@ namespace ValidadorJornada.Core.Services
             _cacheMinutos = cacheMinutos;
             Directory.CreateDirectory(appFolder);
             _historicoPath = Path.Combine(appFolder, "historico.json");
-        }
-
-        public void SalvarJornadaPrincipal(ValidationResult resultado, string horariosInput)
-        {
-            _jornadaPrincipalPendente = horariosInput;
-            Salvar(resultado, horariosInput, false);
-        }
-
-        public void SalvarJornadaVinculada(ValidationResult resultado, string horariosSabado)
-        {
-            if (!string.IsNullOrEmpty(_jornadaPrincipalPendente))
-            {
-                var horariosCompletos = $"{_jornadaPrincipalPendente} + {horariosSabado}";
-                Salvar(resultado, horariosCompletos, true);
-                _jornadaPrincipalPendente = null;
-            }
         }
 
         public void Salvar(ValidationResult resultado, string horariosInput, bool isVinculada = false)
@@ -220,7 +203,6 @@ namespace ValidadorJornada.Core.Services
                     File.Delete(_historicoPath);
                 
                 InvalidarCache();
-                _jornadaPrincipalPendente = null;
             }
             finally
             {

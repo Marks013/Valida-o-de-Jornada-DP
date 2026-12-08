@@ -15,7 +15,6 @@ namespace ValidadorJornada.Views
 {
     public partial class ExportDialog : Window, INotifyPropertyChanged
     {
-        private readonly ExportViewModel _viewModel;
         private readonly ExportService _exportService;
         private bool _modoMultiplosColaboradores = false;
         private ObservableCollection<JornadaComMultiplosColaboradores> _jornadas = new();
@@ -104,7 +103,6 @@ namespace ValidadorJornada.Views
             
             _exportService = exportService ?? throw new ArgumentNullException(nameof(exportService));
             
-            _viewModel = new ExportViewModel(_exportService);
             DataContext = this;
             
             AdicionarColaboradorCommand = new RelayCommand<object>(AdicionarColaborador);

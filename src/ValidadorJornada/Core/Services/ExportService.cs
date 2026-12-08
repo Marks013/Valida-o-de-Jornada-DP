@@ -110,7 +110,6 @@ namespace ValidadorJornada.Core.Services
             catch { }
         }
 
-        public string GetExportPath() => _exportPath;
     }
 
     public class ExportResult

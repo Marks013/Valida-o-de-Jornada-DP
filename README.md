@@ -14,7 +14,7 @@ ValidadorJornada/
 │   ├── build_full.bat      # Build completo
 │   ├── build_patch.bat     # Build incremental
 │   ├── create_patch.ps1    # Gerador de patches
-│   ├── get_version.ps1     # Extração de versão
+│   ├── build_release.ps1  # Publicação, testes e montagem do instalador
 │   └── sign.ps1            # Assinatura digital
 │
 ├── src/ValidadorJornada/
@@ -27,9 +27,7 @@ ValidadorJornada/
 │   │
 │   ├── ViewModels/         # MVVM Pattern
 │   │   ├── MainViewModel.cs
-│   │   ├── HistoricoViewModel.cs
 │   │   ├── ValidacaoLoteViewModel.cs     # [NOVO]
-│   │   ├── ExportViewModel.cs            # [NOVO]
 │   │   ├── RelayCommand.cs
 │   │   └── AsyncCommand.cs
 │   │
@@ -156,6 +154,7 @@ ValidadorJornada/
 - Instalação x64 no Windows x64 e no Windows 11 Arm64 com emulação x64. Instalação x86 nas edições de 32 bits do Windows 10.
 - Requer Windows 10 build 17763 ou posterior. Isso inclui o Windows 10 22H2 e o Windows 11 26H2. O suporte da Microsoft depende da edição e do ciclo de manutenção do Windows.
 - Para migrar da versão 5.1.x, use o instalador completo. Ele mantém o histórico, o banco de códigos e as regras já salvas.
+- A desinstalação preserva o histórico, os códigos, as configurações e o banco de horários. Na desinstalação interativa, é possível escolher a remoção dos dados do usuário. A desinstalação silenciosa sempre os preserva.
 
 ### Dependências NuGet
 ```xml

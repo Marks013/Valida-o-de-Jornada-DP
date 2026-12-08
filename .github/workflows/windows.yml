@@ -43,9 +43,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Publicar as duas arquiteturas e verificar o instalador
+      - name: Verificar instalação e desinstalação silenciosas
         run: |
           $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = [guid]::NewGuid().ToString('N')
+          Write-Output "::add-mask::$env:VALIDADOR_JORNADA_INSTALL_PASSWORD"
           ./build/build_release.ps1 -Mode Full -RequireInstaller
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$project = Get-Content src/ValidadorJornada/ValidadorJornada.csproj -Raw
@@ -62,3 +63,20 @@ jobs:
           $installed = (Get-FileHash -LiteralPath (Join-Path $directory 'ValidadorJornada.exe')).Hash
           $published = (Get-FileHash -LiteralPath "releases/$version/x64/ValidadorJornada.exe").Hash
           if ($installed -ne $published) { throw 'O instalador selecionou o executável incorreto para o Windows x64.' }
+          Write-Output 'Instalação silenciosa selecionou a versão x64.'
+
+          $jornadaProfile = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'ValidadorJornada')
+          $userSettings = Join-Path $jornadaProfile.FullName 'regras-jornadas.json'
+          Copy-Item -LiteralPath 'src/ValidadorJornada/Resources/config.json' -Destination $userSettings
+          $workbook = Join-Path $directory 'Banco Horario.xlsx'
+          Add-Content -LiteralPath $workbook -Value 'marcador da planilha personalizada'
+          $userHash = (Get-FileHash -LiteralPath $userSettings).Hash
+          $workbookHash = (Get-FileHash -LiteralPath $workbook).Hash
+          $uninstaller = Get-ChildItem -LiteralPath $directory -Filter 'unins*.exe' -File | Select-Object -First 1
+          if (-not $uninstaller) { throw 'O instalador não registrou o desinstalador.' }
+          $result = Start-Process -FilePath $uninstaller.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru -Wait -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "O desinstalador retornou $($result.ExitCode)." }
+          if (Test-Path -LiteralPath (Join-Path $directory 'ValidadorJornada.exe')) { throw 'O executável permaneceu após a desinstalação.' }
+          if ((Get-FileHash -LiteralPath $userSettings).Hash -ne $userHash) { throw 'As regras do usuário foram alteradas.' }
+          if ((Get-FileHash -LiteralPath $workbook).Hash -ne $workbookHash) { throw 'O banco de horários foi alterado.' }
+          Write-Output 'Desinstalação silenciosa removeu o aplicativo e preservou os dados.'

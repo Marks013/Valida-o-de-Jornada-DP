@@ -36,13 +36,11 @@ namespace ValidadorJornada.ViewModels
             SelecionarArquivoCommand = new RelayCommand(SelecionarArquivo, () => !Processando);
             ValidarCommand = new AsyncCommand(ExecutarValidacao, () => PodeValidar);
             GerarRelatorioCommand = new AsyncCommand(GerarRelatorio, () => _relatorioAtual != null && !Processando);
-            AbrirArquivoCommand = new RelayCommand(AbrirArquivo, () => !string.IsNullOrEmpty(_caminhoArquivo) && !Processando);
         }
         
         public ICommand SelecionarArquivoCommand { get; }
         public ICommand ValidarCommand { get; }
         public ICommand GerarRelatorioCommand { get; }
-        public ICommand AbrirArquivoCommand { get; }
         
         public string CaminhoArquivo
         {
@@ -253,28 +251,6 @@ namespace ValidadorJornada.ViewModels
             finally
             {
                 Processando = false;
-            }
-        }
-        
-        private void AbrirArquivo()
-        {
-            if (string.IsNullOrEmpty(_caminhoArquivo) || !File.Exists(_caminhoArquivo)) return;
-            
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = _caminhoArquivo,
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"Erro ao abrir arquivo:\n{ex.Message}",
-                    "Erro",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
             }
         }
         

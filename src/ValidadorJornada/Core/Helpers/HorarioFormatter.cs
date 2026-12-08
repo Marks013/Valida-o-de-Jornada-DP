@@ -89,15 +89,5 @@ namespace ValidadorJornada.Core.Helpers
             return false;
         }
 
-        /// <summary>
-        /// Remove caracteres inválidos durante a digitação
-        /// </summary>
-        public static string FormatarDuranteDigitacao(string input, int cursorPosition)
-        {
-            if (string.IsNullOrEmpty(input))
-                return input;
-
-            return InputValidator.RemoverCaracteresInvalidos(input);
-        }
     }
 }

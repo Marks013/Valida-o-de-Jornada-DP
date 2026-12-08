@@ -103,14 +103,7 @@ releases/
 
 ## Scripts PowerShell
 
-### get_version.ps1
-Extrai versão do `.csproj`:
-```powershell
-$proj = Join-Path $PSScriptRoot "..\src\ValidadorJornada\ValidadorJornada.csproj"
-[xml]$xml = Get-Content $proj
-$version = $xml.Project.PropertyGroup.Version
-Write-Output $version
-```
+O build lê a versão do elemento `<Version>` em `src/ValidadorJornada/ValidadorJornada.csproj`.
 
 ### create_patch.ps1
 Gera patch incremental comparando versões:
@@ -367,8 +360,6 @@ certutil -hashfile ValidadorJornada.exe SHA256
 # Listar patches disponíveis
 dir releases\patch_*
 
-# Extrair versão do .csproj
-powershell -File build\get_version.ps1
 ```
 
 ---

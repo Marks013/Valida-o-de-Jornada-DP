@@ -115,11 +115,6 @@ namespace ValidadorJornada.Core.Helpers
             return intervaloMinutos >= INTERJORNADA_MINIMA;
         }
 
-        public static string FormatarHorario(TimeSpan horario)
-        {
-            return $"{horario.Hours:D2}:{horario.Minutes:D2}";
-        }
-
         public static TimeSpan ExtrairPrimeiroHorario(string horarios)
         {
             TryExtrairPrimeiroHorario(horarios, out var primeiro);

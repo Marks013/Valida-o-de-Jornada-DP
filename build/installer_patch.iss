@@ -51,7 +51,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\manifest.json"; DestDir: "{app}"; Flags: ignoreversion noencryption
 Source: "{#SourcePath}..\tools\RollbackHelper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\tools\RollbackHelper.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Excludes: "checksums.sha256"; Check: Is64BitInstallMode
 Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Excludes: "checksums.sha256"; Check: not Is64BitInstallMode
@@ -69,6 +69,8 @@ var
   BackupPath: String;
   InstallPath: String;
   PatchCompleted: Boolean;
+
+#include "installer_uninstall.iss"
 
 function GetBinaryType(FileName: String; var BinaryType: DWORD): Integer;
   external 'GetBinaryTypeW@kernel32.dll stdcall';

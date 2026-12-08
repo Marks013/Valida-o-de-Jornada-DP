@@ -237,8 +237,16 @@ try {
         Write-Host "Publicando $runtimeIdentifier..."
         Invoke-CheckedCommand $dotnet @(
             'publish', $projectPath, '-c', 'Release', '--runtime', $runtimeIdentifier,
-            '--self-contained', 'true', '--no-restore', '--output', $output, '--nologo', '-p:TargetLatestRuntimePatch=true'
+            '--self-contained', 'true', '--no-restore', '--output', $output, '--nologo',
+            '-p:TargetLatestRuntimePatch=true', '-p:CopyOutputSymbolsToPublishDirectory=false',
+            '-p:PublishReferencesSymbols=false', '-p:PublishDocumentationFiles=false'
         )
+
+        # Ferramenta opcional de diagnostico de falhas, sem uso pelo aplicativo.
+        $dumpTool = Join-Path $output 'createdump.exe'
+        if (Test-Path -LiteralPath $dumpTool -PathType Leaf) {
+            Remove-Item -LiteralPath $dumpTool -Force
+        }
 
         if (-not (Test-DesktopRuntime $output $targetMajor)) {
             throw "O build $architecture nao inclui o .NET Desktop $targetMajor."

@@ -11,7 +11,6 @@
     
     <Window.Resources>
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolConverter"/>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
         <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter"/>
     </Window.Resources>
     

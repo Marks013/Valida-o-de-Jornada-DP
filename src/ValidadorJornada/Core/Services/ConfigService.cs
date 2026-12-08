@@ -148,15 +148,6 @@ namespace ValidadorJornada.Core.Services
             }
         }
 
-        public void LimparCache()
-        {
-            lock (_lockObject)
-            {
-                _cachedConfig = null;
-                AvisoCarregamento = null;
-            }
-        }
-
         public void SaveConfig(JornadaConfig config)
         {
             lock (_lockObject)
