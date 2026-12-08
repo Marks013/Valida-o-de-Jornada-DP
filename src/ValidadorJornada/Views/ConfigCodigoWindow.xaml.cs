@@ -18,10 +18,11 @@ namespace ValidadorJornada.Views
         private CancellationTokenSource? _cancellationToken;
         private bool _isProcessing = false;
 
-        public ConfigCodigoWindow(CodigoService codigoService)
+        public ConfigCodigoWindow(CodigoService codigoService, ConfigService configService)
         {
             InitializeComponent();
             _codigoService = codigoService ?? throw new ArgumentNullException(nameof(codigoService));
+            regrasJornada.Carregar(configService ?? throw new ArgumentNullException(nameof(configService)));
             CarregarInformacoes();
         }
 
@@ -197,6 +198,7 @@ namespace ValidadorJornada.Views
                 _isProcessing = true;
                 btnSalvar.IsEnabled = false;
                 btnSelecionar.IsEnabled = false;
+                abaRegrasJornada.IsEnabled = false;
                 _cancellationToken = new CancellationTokenSource();
 
                 if (rbDesativado.IsChecked == true)
@@ -254,6 +256,7 @@ namespace ValidadorJornada.Views
                 _isProcessing = false;
                 btnSalvar.IsEnabled = true;
                 btnSelecionar.IsEnabled = true;
+                abaRegrasJornada.IsEnabled = true;
                 
                 if (_cancellationToken != null)
                 {

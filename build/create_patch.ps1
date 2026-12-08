@@ -40,14 +40,14 @@ $appFiles = @(
     'ValidadorJornada.dll',
     'ValidadorJornada.deps.json',
     'ValidadorJornada.runtimeconfig.json',
-    'config.json',
     
     # Dependencias NuGet que VOCE instalou (nao sao do .NET runtime)
     'ExcelDataReader.dll',
     'ExcelDataReader.DataSet.dll',
-    'NJsonSchema.dll',
     'QuestPDF.dll',
     'EPPlus.dll',
+    'System.Security.Cryptography.Pkcs.dll',
+    'System.Formats.Asn1.dll',
     'SkiaSharp.dll',
     'HarfBuzzSharp.dll',
     'System.Text.Json.dll',  # Versao especifica do seu projeto
@@ -86,7 +86,12 @@ function Copy-AppFilesOnly {
     Write-Host "`n  Analisando $Architecture (somente arquivos da aplicacao)..." -ForegroundColor White
     
     foreach ($pattern in $script:appFiles) {
-        $files = Get-ChildItem -Path $NewPath -Filter $pattern -Recurse -File -ErrorAction SilentlyContinue
+        if ($pattern -eq 'Resources\*') {
+            $resourcePath = Join-Path $NewPath 'Resources'
+            $files = Get-ChildItem -LiteralPath $resourcePath -Recurse -File -ErrorAction SilentlyContinue
+        } else {
+            $files = Get-ChildItem -LiteralPath $NewPath -Filter $pattern -File
+        }
         
         foreach ($file in $files) {
             $rel = $file.FullName.Substring($NewPath.Length + 1)

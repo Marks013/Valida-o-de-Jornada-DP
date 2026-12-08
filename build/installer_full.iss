@@ -1,8 +1,11 @@
 #define MyAppName "Validador de Jornada DP"
-#define MyAppVersion "5.1.2"
+#define MyAppVersion "5.1.4"
 #define MyAppPublisher "Samuel Fernandes - DP"
 #define MyAppExeName "ValidadorJornada.exe"
-#define MyAppPassword "U35mOyNY"
+#define MyAppPassword GetEnv("VALIDADOR_JORNADA_INSTALL_PASSWORD")
+#if MyAppPassword == ""
+    #error Defina VALIDADOR_JORNADA_INSTALL_PASSWORD para gerar o instalador protegido.
+#endif
 
 [Setup]
 AppId={{8F7A9B2C-3D4E-5F6A-7B8C-9D0E1F2A3B4C}
@@ -37,10 +40,6 @@ DisableWelcomePage=no
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [CustomMessages]
-brazilianportuguese.PasswordPrompt=Digite a senha de instalação:
-brazilianportuguese.InvalidPassword=Senha incorreta! A instalação será cancelada.
-brazilianportuguese.PasswordTitle=Autenticação Necessária
-brazilianportuguese.PasswordDescription=Este instalador é protegido por senha.%n%nContate o administrador do sistema para obter a senha de instalação.
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"
@@ -64,82 +63,10 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "Executar {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{userappdata}\ValidadorJornada"
+Type: files; Name: "{app}\checksums.sha256"
+Type: files; Name: "{app}\mscordaccore*.dll"
 
 [Code]
-var
-  PasswordPage: TInputQueryWizardPage;
-  InstallPassword: String;
-  MaxAttempts: Integer;
-  CurrentAttempt: Integer;
-
-// Senha de instalação (altere aqui)
-const
-  INSTALL_PASSWORD = 'U35mOyNY';
-
-procedure InitializeWizard;
-begin
-  MaxAttempts := 3;
-  CurrentAttempt := 0;
-  
-  // Criar página de senha
-  PasswordPage := CreateInputQueryPage(wpWelcome,
-    ExpandConstant('{cm:PasswordTitle}'),
-    ExpandConstant('{cm:PasswordDescription}'),
-    '');
-  
-  PasswordPage.Add(ExpandConstant('{cm:PasswordPrompt}'), True);
-end;
-
-function ShouldSkipPage(PageID: Integer): Boolean;
-begin
-  Result := False;
-  
-  // Não pular a página de senha
-  if PageID = PasswordPage.ID then
-    Result := False;
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  ErrorMsg: String;
-begin
-  Result := True;
-  
-  if CurPageID = PasswordPage.ID then
-  begin
-    InstallPassword := PasswordPage.Values[0];
-    
-    // Verificar senha
-    if InstallPassword <> INSTALL_PASSWORD then
-    begin
-      CurrentAttempt := CurrentAttempt + 1;
-      
-      if CurrentAttempt >= MaxAttempts then
-      begin
-        MsgBox(ExpandConstant('{cm:InvalidPassword}') + #13#10 + 
-               'Tentativas esgotadas (' + IntToStr(MaxAttempts) + ').',
-               mbError, MB_OK);
-        Result := False;
-        WizardForm.Close;
-      end
-      else
-      begin
-        ErrorMsg := 'Senha incorreta!' + #13#10 + 
-                    'Tentativa ' + IntToStr(CurrentAttempt) + ' de ' + IntToStr(MaxAttempts);
-        MsgBox(ErrorMsg, mbError, MB_OK);
-        Result := False;
-        PasswordPage.Values[0] := '';
-      end;
-    end
-    else
-    begin
-      // Senha correta
-      CurrentAttempt := 0;
-    end;
-  end;
-end;
-
 function InitializeSetup(): Boolean;
 var
   UninstallKey: String;
@@ -182,7 +109,7 @@ begin
     AppDataPath := ExpandConstant('{userappdata}\ValidadorJornada');
     if DirExists(AppDataPath) then
     begin
-      if MsgBox('Remover dados (histórico/códigos)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      if MsgBox('Remover histórico, códigos e configurações do usuário?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(AppDataPath, True, True, True);
     end;
   end;

@@ -15,7 +15,8 @@ namespace ValidadorJornada.ViewModels
 {
     public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
-        private readonly JornadaValidator _validator;
+        private JornadaValidator _validator;
+        private readonly ConfigService _configService;
         private readonly HistoricoService _historico;
         private readonly CodigoService _codigoService;
         private readonly SettingsService _settingsService;
@@ -38,11 +39,12 @@ namespace ValidadorJornada.ViewModels
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public MainViewModel(JornadaValidator validator, HistoricoService historico, CodigoService codigoService)
+        public MainViewModel(JornadaValidator validator, HistoricoService historico, CodigoService codigoService, ConfigService configService)
         {
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
             _historico = historico ?? throw new ArgumentNullException(nameof(historico));
             _codigoService = codigoService ?? throw new ArgumentNullException(nameof(codigoService));
+            _configService = configService ?? throw new ArgumentNullException(nameof(configService));
             _settingsService = new SettingsService();
 
             ValidarCommand = new AsyncCommand(ValidarAsync);
@@ -161,6 +163,8 @@ namespace ValidadorJornada.ViewModels
             }
         }
 
+        public bool InterjornadaDisponivel => _configService.LoadConfig().ValidarInterjornada;
+
         public bool AutoFormatarHorarios
         {
             get => _autoFormatarHorarios;
@@ -223,27 +227,16 @@ namespace ValidadorJornada.ViewModels
                     return;
                 }
 
-                await Task.Delay(100);
-
                 if (AutoFormatarHorarios)
                 {
-                    await Task.Run(() =>
+                    if (HorarioFormatter.PrecisaFormatar(Horarios))
+                        Horarios = HorarioFormatter.FormatarHorarios(Horarios);
+
+                    if (!string.IsNullOrWhiteSpace(HorariosDomingoFeriado) &&
+                        HorarioFormatter.PrecisaFormatar(HorariosDomingoFeriado))
                     {
-                        if (_disposed) return;
-                        
-                        if (HorarioFormatter.PrecisaFormatar(Horarios))
-                        {
-                            var formatado = HorarioFormatter.FormatarHorarios(Horarios);
-                            App.Current.Dispatcher.Invoke(() => Horarios = formatado);
-                        }
-                        
-                        if (!string.IsNullOrWhiteSpace(HorariosDomingoFeriado) && 
-                            HorarioFormatter.PrecisaFormatar(HorariosDomingoFeriado))
-                        {
-                            var formatado = HorarioFormatter.FormatarHorarios(HorariosDomingoFeriado);
-                            App.Current.Dispatcher.Invoke(() => HorariosDomingoFeriado = formatado);
-                        }
-                    });
+                        HorariosDomingoFeriado = HorarioFormatter.FormatarHorarios(HorariosDomingoFeriado);
+                    }
                 }
 
                 await Task.Run(() =>
@@ -328,7 +321,10 @@ namespace ValidadorJornada.ViewModels
                     return;
                 }
                 
-                ExibirResultado(j2);
+                if (msgInter.StartsWith("❌", StringComparison.Ordinal))
+                    ExibirErro("Descanso insuficiente entre as jornadas.");
+                else
+                    ExibirResultado(j2);
                 MensagemInterjornada = msgInter;
                 
                 CorInterjornada = msgInter.StartsWith("❌") 
@@ -503,17 +499,37 @@ namespace ValidadorJornada.ViewModels
 
         private void AbrirConfigCodigos()
         {
-            if (_disposed) return;
-            
-            var configWindow = new ConfigCodigoWindow(_codigoService);
+            if (_disposed || IsLoading) return;
+
+            var anterior = _configService.LoadConfig();
+            var configWindow = new ConfigCodigoWindow(_codigoService, _configService)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
             configWindow.ShowDialog();
+
+            var atual = _configService.LoadConfig();
+            if (ReferenceEquals(anterior, atual)) return;
+
+            _validator = new JornadaValidator(atual, _codigoService);
+            OnPropertyChanged(nameof(InterjornadaDisponivel));
+            if (!InterjornadaDisponivel && ValidarInterjornadaAtivo)
+                ValidarInterjornadaAtivo = false;
+
+            VerificarModoJornadaSabado();
+            _ultimaValidacao = string.Empty;
+            MensagemResultado = "Regras salvas. Valide os horários novamente.";
+            DetalhesResultado = string.Empty;
+            MensagemInterjornada = string.Empty;
+            CorResultado = new SolidColorBrush(Color.FromRgb(245, 245, 245));
+            BorderResultado = new SolidColorBrush(Color.FromRgb(189, 189, 189));
         }
 
         private void AbrirValidacaoLote()
         {
             if (_disposed) return;
             
-            var window = new ValidacaoLoteWindow
+            var window = new ValidacaoLoteWindow(_configService, _codigoService)
             {
                 Owner = System.Windows.Application.Current.MainWindow
             };

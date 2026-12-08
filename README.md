@@ -4,7 +4,7 @@ Sistema desktop para validação de jornadas de trabalho conforme CLT, desenvolv
 
 ## 📋 Visão Geral
 
-Aplicativo Windows que valida horários de trabalho, calcula duração, intervalos, interjornada (11h) e jornadas semanais/mensais. Suporta jornadas de 4h, 5h50, 7h20 e 8h, com modo especial para sábado (44h semanais).
+Aplicativo Windows que valida horários de trabalho, calcula duração, intervalos, interjornada e jornadas semanais e mensais. Inclui jornadas de 04:00, 05:50, 07:20, 08:00 e 08:24, com modo especial de sábado para 08:00 (44h semanais).
 
 ## 🏗️ Arquitetura
 
@@ -85,7 +85,7 @@ ValidadorJornada/
 
 ### 1. Validação Individual
 - **Simples (2 horários)**: Jornadas sem intervalo (4h)
-- **Com intervalo (4 horários)**: Jornadas 5h50, 7h20, 8h
+- **Com intervalo (4 horários)**: Jornadas 05:50, 07:20, 08:00 e 08:24
 - **Validações automáticas**:
   - Ordem cronológica
   - Limite diário (10h)
@@ -93,7 +93,7 @@ ValidadorJornada/
   - Período máximo entre entrada/saída
 
 ### 2. Validação em Lote **[NOVO]**
-- **Importação**: Planilhas Excel (.xlsx, .xls)
+- **Importação**: Planilhas Excel (.xlsx, .xls). O formato .xlsx recebe cores e a aba de erros. O formato .xls preserva o arquivo original e permite exportar o relatório em PDF.
 - **Processamento assíncrono**: Barra de progresso em tempo real
 - **Validações configuráveis**:
   - Períodos
@@ -138,8 +138,10 @@ ValidadorJornada/
 
 ### 7. Configurações
 - Auto-formatação de horários (`0800` → `08:00`)
-- Toggle interjornada on/off
-- Persistência em `%AppData%`
+- Aba **Regras e jornadas** para ativar, desativar, cadastrar e editar jornadas e limites.
+- As regras salvas valem para a validação individual e em lote. As opções de cada lote continuam disponíveis.
+- A aba **Banco de códigos** concentra a configuração e a importação dos códigos.
+- As preferências ficam em `%AppData%\ValidadorJornada`.
 
 ## 🔧 Tecnologias
 
@@ -150,12 +152,10 @@ ValidadorJornada/
 
 ### Dependências NuGet
 ```xml
-<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
 <PackageReference Include="ExcelDataReader" Version="3.6.0" />
 <PackageReference Include="ExcelDataReader.DataSet" Version="3.6.0" />
-<PackageReference Include="NJsonSchema" Version="11.3.0" />
 <PackageReference Include="QuestPDF" Version="2024.3.0" />
-<PackageReference Include="EPPlus" Version="7.5.2" />
+    <PackageReference Include="EPPlus" Version="7.5.4" />
 ```
 
 ## 🚀 Build
@@ -164,6 +164,8 @@ ValidadorJornada/
 - .NET 8 SDK
 - PowerShell 5.1+
 - Inno Setup 6 (opcional)
+
+Defina a variável de ambiente `VALIDADOR_JORNADA_INSTALL_PASSWORD` apenas no ambiente que vai gerar os instaladores protegidos. Use a mesma senha no instalador completo e no patch.
 
 ### Build Completo
 ```batch
@@ -192,7 +194,11 @@ build_patch.bat
 
 ## 📝 Configuração
 
-### config.json
+Abra **Configurações → Regras e jornadas** e salve as alterações. Uma duração ativa identifica uma única jornada. Os limites individuais de trecho e janela são opcionais e, quando vazios, seguem os limites gerais. Janela total é o tempo entre a primeira entrada e a última saída, incluindo o intervalo.
+
+A jornada de 08:24 vem ativa para dias úteis, com intervalo de 01:00 a 02:00, trecho máximo de 04:30 e janela de até 10:24. Para permitir essa jornada em um sábado identificado no lote, marque **Sáb. no lote**. Teste com `07:50 11:44 13:00 17:30`.
+
+### Configuração distribuída
 ```json
 {
   "jornadas": [
@@ -231,6 +237,18 @@ build_patch.bat
       "intervaloMin": 60,
       "intervaloMax": 120,
       "diasValidos": ["util"]
+    },
+    {
+      "duracaoMinutos": 504,
+      "nome": "Jornada de 08:24",
+      "aceitaSabado": false,
+      "horasSemanais": 42,
+      "horasMensais": 210,
+      "intervaloMin": 60,
+      "intervaloMax": 120,
+      "periodoMaximoSemIntervaloMinutos": 270,
+      "periodoMaximoTotalMinutos": 624,
+      "diasValidos": ["util"]
     }
   ],
   "periodoMaximoHoras": 10.0
@@ -244,6 +262,7 @@ build_patch.bat
 - `codigos.json`: Mapeamento horários → códigos
 - `historico.json`: Últimas 100 validações
 - `settings.json`: Preferências do usuário
+- `regras-jornadas.json`: Regras e jornadas salvas na aba de configuração
 - `logs/export.log`: Logs de exportação
 - `logs/export_errors.log`: Erros de exportação
 
@@ -333,6 +352,7 @@ releases/
 | 05:50 | Reduzida | 35h | 175h | 15-120 min | Útil |
 | 07:20 | Normal | 44h | 220h | 60-120 min | Útil/Sáb |
 | 08:00 | Completa | 44h | 220h | 60-120 min | Útil |
+| 08:24 | Jornada de 08:24 | 42h | 210h | 60-120 min | Útil |
 
 ## 📈 Regras de Validação
 
@@ -342,8 +362,9 @@ releases/
 - **Virada de dia**: Automática
 
 ### Períodos
-- **Máximo diário**: 10 horas
-- **Período contínuo**: 4 horas sem intervalo
+- **Máximo diário padrão**: 10 horas trabalhadas
+- **Período contínuo padrão**: 4 horas sem intervalo. A jornada de 08:24 permite 04:30 por trecho.
+- **Janela padrão**: 10 horas. A jornada de 08:24 permite 10:24 incluindo o intervalo.
 - **Intervalo mínimo**: 15-60 min (conforme jornada)
 - **Intervalo máximo**: 120 min
 
@@ -412,7 +433,7 @@ releases/
 
 ---
 
-**Versão**: 4.1.2  
+**Versão**: 5.1.4
 **Autor**: Samuel Fernandes - DP  
 **Data**: Outubro 2025  
 **Licença**: Uso interno

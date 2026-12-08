@@ -13,18 +13,34 @@ namespace ValidadorJornada.Core.Models
         public int Validos { get; set; }
         public int Erros { get; set; }
         public int Avisos { get; set; }
+        public bool PlanilhaAtualizada { get; set; }
         public TimeSpan TempoProcessamento { get; set; }
         
         public List<LinhaExcelValidacao> TodasLinhas { get; set; } = new();
-        public List<LinhaExcelValidacao> LinhasComErro => TodasLinhas.Where(l => l.TemErro).ToList();
+        public List<LinhaExcelValidacao> LinhasComErro => TodasLinhas
+            .Where(l => l.TemErro)
+            .GroupBy(CriarChaveErro)
+            .Select(g => g.First())
+            .ToList();
         public List<LinhaExcelValidacao> LinhasComAviso => TodasLinhas.Where(l => l.TemAviso).ToList();
         
         public Dictionary<string, int> ErrosPorTipo { get; set; } = new();
         public Dictionary<string, int> JornadasRepetidas { get; set; } = new();
+
+        public int TotalJornadasValidadas => JornadasRepetidas.Values.Sum();
         
         public string ResumoTexto => $"✅ {Validos} | ❌ {Erros} | ⚠️ {Avisos} | Total: {TotalLinhas}";
         
         public double PercentualSucesso => TotalLinhas > 0 ? (Validos * 100.0 / TotalLinhas) : 0;
+
+        private static string CriarChaveErro(LinhaExcelValidacao linha)
+        {
+            return string.Join("|",
+                (linha.Matricula ?? string.Empty).Trim().ToUpperInvariant(),
+                (linha.Nome ?? string.Empty).Trim().ToUpperInvariant(),
+                linha.JornadaCompleta.Trim(),
+                linha.TipoErro.Trim());
+        }
     }
 
     public class ProgressoValidacao

@@ -15,15 +15,16 @@ namespace ValidadorJornada.Core.Services
         private readonly bool _skipHeaders;
         private bool _disposed = false;
 
-        public CodigoService(bool skipHeaders = true)
+        public CodigoService(bool skipHeaders = true) : this(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ValidadorJornada"),
+            skipHeaders)
+        {
+        }
+
+        public CodigoService(string appFolder, bool skipHeaders = true)
         {
             _skipHeaders = skipHeaders;
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            var appFolder = Path.Combine(appData, "ValidadorJornada");
-            
-            if (!Directory.Exists(appFolder))
-                Directory.CreateDirectory(appFolder);
-                
+            Directory.CreateDirectory(appFolder);
             _codigosPath = Path.Combine(appFolder, "codigos.json");
         }
 

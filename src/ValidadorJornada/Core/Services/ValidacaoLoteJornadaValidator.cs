@@ -30,7 +30,10 @@ namespace ValidadorJornada.Core.Services
             _validacaoConfig = validacaoConfig ?? throw new ArgumentNullException(nameof(validacaoConfig));
         }
 
-        public ValidationResult ValidarHorariosArray(string[] horariosArray)
+        public ValidationResult ValidarHorariosArray(
+            string[] horariosArray,
+            bool linhaSabado = false,
+            int? jornadaReferenciaMinutos = null)
         {
             if (horariosArray == null || horariosArray.Length == 0)
                 return CriarErro("Nenhum horário fornecido");
@@ -42,12 +45,43 @@ namespace ValidadorJornada.Core.Services
             if (horariosLimpos.Length == 0)
                 return CriarErro("Nenhum horário válido");
             
-            return horariosLimpos.Length switch
+            var resultado = horariosLimpos.Length switch
             {
                 2 => ValidarJornadaSimples(horariosLimpos),
                 4 => ValidarJornadaComIntervalo(horariosLimpos),
                 _ => CriarErro($"Quantidade inválida de horários: {horariosLimpos.Length}")
             };
+
+            return ValidarRegraSabado(resultado, linhaSabado, jornadaReferenciaMinutos);
+        }
+
+        private ValidationResult ValidarRegraSabado(
+            ValidationResult resultado,
+            bool linhaSabado,
+            int? jornadaReferenciaMinutos)
+        {
+            if (!linhaSabado || !resultado.Valido ||
+                !TimeHelper.TryParseHorario(resultado.DuracaoCalculada, out var duracao))
+                return resultado;
+
+            var duracaoSabado = (int)duracao.TotalMinutes;
+            if (_validacaoConfig.ValidarJornada && _config.BuscarJornadaAtiva(duracaoSabado)?.AceitaSabado == false)
+                return CriarErro($"Jornada de {resultado.DuracaoCalculada} não permitida no sábado");
+
+            if (jornadaReferenciaMinutos == null)
+                return resultado;
+
+            var duracaoEsperada = jornadaReferenciaMinutos.Value == 480
+                ? 240
+                : jornadaReferenciaMinutos.Value;
+
+            if (duracaoSabado == duracaoEsperada)
+                return resultado;
+
+            return CriarErro(
+                $"Sábado deve ter jornada de {TimeHelper.FormatarDuracao(duracaoEsperada)} " +
+                $"quando a jornada principal é {TimeHelper.FormatarDuracao(jornadaReferenciaMinutos.Value)}. " +
+                $"Encontrado: {resultado.DuracaoCalculada}");
         }
 
         private ValidationResult ValidarJornadaSimples(string[] horarios)
@@ -60,27 +94,21 @@ namespace ValidadorJornada.Core.Services
                 return CriarErro("Horário inicial ≥ final");
 
             var duracaoMin = TimeHelper.CalcularDuracaoMinutos(inicio, fim);
+            var jornada = _config.BuscarJornadaAtiva(duracaoMin);
             
             if (_validacaoConfig.ValidarJornada)
             {
-                if (!TimeHelper.ValidarLimiteDiario(duracaoMin))
-                    return CriarErro($"Duração excede 10h: {TimeHelper.FormatarDuracao(duracaoMin)}");
-
-                // âœ… CORRIGIDO: Busca jornada EXATA (sem tolerância)
-                var jornada = _config.Jornadas.FirstOrDefault(j => j.DuracaoMinutos == duracaoMin);
+                if (_config.ValidarLimiteDiario && duracaoMin > _config.LimiteDiarioMinutos)
+                    return CriarErro($"Duração excede {TimeHelper.FormatarTempoLegivel(_config.LimiteDiarioMinutos)}: {TimeHelper.FormatarDuracao(duracaoMin)}");
 
                 if (jornada == null)
                     return CriarErro($"Duração não válida: {TimeHelper.FormatarDuracao(duracaoMin)}");
 
-                if (jornada.IntervaloMin > 0)
+                if (_config.ValidarIntervalos && _validacaoConfig.ValidarIntervalos && jornada.IntervaloMin > 0)
                     return CriarErro("Jornada requer intervalo (4 horários)");
-
-                return CriarSucesso(jornada, duracaoMin, null, string.Join(" ", horarios));
             }
 
-            // âœ… CORRIGIDO: Se não validar jornada, busca EXATA (sem tolerância)
-            var jornadaInfo = _config.Jornadas.FirstOrDefault(j => j.DuracaoMinutos == duracaoMin);
-            return CriarSucesso(jornadaInfo, duracaoMin, null, string.Join(" ", horarios));
+            return CriarSucesso(jornada, duracaoMin, null, string.Join(" ", horarios));
         }
 
         private ValidationResult ValidarJornadaComIntervalo(string[] horarios)
@@ -98,24 +126,29 @@ namespace ValidadorJornada.Core.Services
             var intervalo = TimeHelper.CalcularDuracaoMinutos(h1Fim, h2Ini);
             var duracao2 = TimeHelper.CalcularDuracaoMinutos(h2Ini, h2Fim);
             var duracaoTotal = duracao1 + duracao2;
-
             var erros = new System.Collections.Generic.List<string>();
+            var jornada = _config.BuscarJornadaAtiva(duracaoTotal);
 
-            if (_validacaoConfig.ValidarPeriodos)
+            if (_validacaoConfig.ValidarPeriodos && _config.ValidarPeriodos)
             {
-                if (duracao1 > _config.PeriodoMaximoSemIntervaloMinutos)
-                    erros.Add($"1º período > {TimeHelper.FormatarDuracao(_config.PeriodoMaximoSemIntervaloMinutos)}: {TimeHelper.FormatarDuracao(duracao1)}");
+                var limitePeriodo = _config.ObterLimitePeriodo(jornada);
+                if (duracao1 > limitePeriodo)
+                    erros.Add($"1º período > {TimeHelper.FormatarDuracao(limitePeriodo)}: {TimeHelper.FormatarDuracao(duracao1)}");
 
-                if (duracao2 > _config.PeriodoMaximoSemIntervaloMinutos)
-                    erros.Add($"2º período > {TimeHelper.FormatarDuracao(_config.PeriodoMaximoSemIntervaloMinutos)}: {TimeHelper.FormatarDuracao(duracao2)}");
-
-                var periodoTotal = (duracaoTotal + intervalo) / 60.0;
-                if (periodoTotal > _config.PeriodoMaximoHoras)
-                    erros.Add($"Período total > {_config.PeriodoMaximoHoras:F1}h: {periodoTotal:F1}h");
+                if (duracao2 > limitePeriodo)
+                    erros.Add($"2º período > {TimeHelper.FormatarDuracao(limitePeriodo)}: {TimeHelper.FormatarDuracao(duracao2)}");
             }
 
-            // Busca jornada para referência (sempre, independente de ValidarJornada)
-            var jornada = _config.Jornadas.FirstOrDefault(j => j.DuracaoMinutos == duracaoTotal);
+            if (_validacaoConfig.ValidarPeriodos && _config.ValidarPeriodoTotal)
+            {
+                var limiteTotal = _config.ObterLimitePeriodoTotalHoras(jornada);
+                var periodoTotal = duracaoTotal + intervalo;
+                if (periodoTotal / 60.0 > limiteTotal)
+                    erros.Add($"Período total > {TimeHelper.FormatarDuracao((int)Math.Round(limiteTotal * 60))}: {TimeHelper.FormatarDuracao(periodoTotal)}");
+            }
+
+            if (_validacaoConfig.ValidarJornada && _config.ValidarLimiteDiario && duracaoTotal > _config.LimiteDiarioMinutos)
+                erros.Add($"Duração excede {TimeHelper.FormatarTempoLegivel(_config.LimiteDiarioMinutos)}: {TimeHelper.FormatarDuracao(duracaoTotal)}");
             
             // Valida se jornada é obrigatória
             if (_validacaoConfig.ValidarJornada && jornada == null)
@@ -124,7 +157,7 @@ namespace ValidadorJornada.Core.Services
             }
 
             // Valida intervalos (apenas se jornada foi encontrada)
-            if (_validacaoConfig.ValidarIntervalos && jornada != null)
+            if (_config.ValidarIntervalos && _validacaoConfig.ValidarIntervalos && jornada != null)
             {
                 if (intervalo < jornada.IntervaloMin)
                     erros.Add($"Intervalo < mínimo: {TimeHelper.FormatarDuracao(intervalo)} (mín: {TimeHelper.FormatarDuracao(jornada.IntervaloMin)})");
@@ -142,7 +175,7 @@ namespace ValidadorJornada.Core.Services
         private ValidationResult CriarSucesso(Jornada? jornada, int duracaoMin, int? intervalo, string horariosInput)
         {
             var codigo = _codigoService.BuscarCodigo(horariosInput);
-            var tipoDia = DeterminarTipoDia(duracaoMin);
+            var tipoDia = jornada?.AceitaSabado == false ? "Segunda a Sexta" : DeterminarTipoDia(duracaoMin);
 
             var mensagem = jornada != null 
                 ? $"✅ {jornada.Nome}" + (codigo != null ? $" (Código: {codigo})" : "")
@@ -177,7 +210,7 @@ namespace ValidadorJornada.Core.Services
             {
                 240 => "Segunda a Sábado",
                 350 => "Segunda a Sábado",
-                440 => "Segunda a Sábado",
+                440 or 504 => "Segunda a Sábado",
                 480 => "Segunda a Sexta",
                 _ => "Não especificado"
             };

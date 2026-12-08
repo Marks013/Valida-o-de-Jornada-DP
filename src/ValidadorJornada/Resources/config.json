@@ -35,6 +35,18 @@
       "intervaloMin": 60,
       "intervaloMax": 120,
       "diasValidos": ["util"]
+    },
+    {
+      "duracaoMinutos": 504,
+      "nome": "Jornada de 08:24",
+      "aceitaSabado": false,
+      "horasSemanais": 42,
+      "horasMensais": 210,
+      "intervaloMin": 60,
+      "intervaloMax": 120,
+      "periodoMaximoSemIntervaloMinutos": 270,
+      "periodoMaximoTotalMinutos": 624,
+      "diasValidos": ["util"]
     }
   ],
   "periodoMaximoHoras": 10.0,

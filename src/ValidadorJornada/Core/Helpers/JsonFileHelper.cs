@@ -57,17 +57,36 @@ namespace ValidadorJornada.Core.Helpers
         {
             try
             {
-                var directory = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                    Directory.CreateDirectory(directory);
-
-                var json = JsonSerializer.Serialize(data, _writeOptions);
-                File.WriteAllText(filePath, json, System.Text.Encoding.UTF8);
+                SaveAtomically(filePath, data, _writeOptions);
             }
             catch (Exception ex)
             {
                 LogError(filePath, $"Erro ao salvar: {ex.Message}");
                 throw new InvalidOperationException($"Não foi possível salvar o arquivo: {filePath}", ex);
+            }
+        }
+
+        internal static void SaveAtomically<T>(string filePath, T data, JsonSerializerOptions options)
+        {
+            var destination = Path.GetFullPath(filePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var temporary = $"{destination}.{Guid.NewGuid():N}.tmp";
+
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, data, options);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                File.Move(temporary, destination, overwrite: true);
+            }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
 

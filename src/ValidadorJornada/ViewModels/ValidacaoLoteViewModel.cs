@@ -18,17 +18,16 @@ namespace ValidadorJornada.ViewModels
         private bool _validarJornada = true;
         private bool _validarIntervalos = true;
         private bool _usarHorariosAgrupados = false;
+        private bool _pdfDetalhado = false;
         private int _progressoAtual;
         private int _progressoTotal;
         private string _mensagemProgresso = string.Empty;
         private bool _processando;
         private RelatorioValidacaoLote? _relatorioAtual;
         
-        public ValidacaoLoteViewModel()
+        public ValidacaoLoteViewModel(ConfigService configService, CodigoService codigoService)
         {
-            var configService = new ConfigService();
             var jornadaConfig = configService.LoadConfig();
-            var codigoService = new CodigoService(jornadaConfig.SkipHeadersOnImport);
             var validator = new ValidacaoLoteJornadaValidator(jornadaConfig, codigoService);
             var excelValidator = new ExcelValidatorService(validator);
             _validacaoService = new ValidacaoLoteService(excelValidator);
@@ -82,6 +81,12 @@ namespace ValidadorJornada.ViewModels
         {
             get => _usarHorariosAgrupados;
             set { _usarHorariosAgrupados = value; OnPropertyChanged(); }
+        }
+
+        public bool PdfDetalhado
+        {
+            get => _pdfDetalhado;
+            set { _pdfDetalhado = value; OnPropertyChanged(); }
         }
         
         public int ProgressoAtual
@@ -170,9 +175,12 @@ namespace ValidadorJornada.ViewModels
                 
                 MensagemProgresso = "Validação concluída!";
                 AtualizarResumo();
-                
+
+                var statusPlanilha = _relatorioAtual.PlanilhaAtualizada
+                    ? "Planilha atualizada com cores e aba 'Erros_Validacao'."
+                    : "Planilha .xls preservada. Gere o PDF para consultar o relatório.";
                 MessageBox.Show(
-                    $"Validação concluída!\n\n{_relatorioAtual.ResumoTexto}\n\nArquivo atualizado com cores e aba 'Erros_Validacao'.",
+                    $"Validação concluída!\n\n{_relatorioAtual.ResumoTexto}\n\n{statusPlanilha}",
                     "Sucesso",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -207,7 +215,7 @@ namespace ValidadorJornada.ViewModels
                 
                 if (dialog.ShowDialog() == true)
                 {
-                    _validacaoService.GerarRelatorioPDF(_relatorioAtual, dialog.FileName);
+                    _validacaoService.GerarRelatorioPDF(_relatorioAtual, dialog.FileName, _pdfDetalhado);
                     
                     var result = MessageBox.Show(
                         "Relatório PDF gerado com sucesso!\n\nDeseja abrir o arquivo?",

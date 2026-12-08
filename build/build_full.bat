@@ -23,10 +23,6 @@ if "%VERSION%"=="" (
     exit /b 1
 )
 
-:: Certificado HTTPS
-echo [0/10] Configurando certificado HTTPS...
-dotnet dev-certs https --trust >nul 2>&1
-
 :: [1/10] Limpar
 echo [1/10] Limpando builds anteriores...
 dotnet clean --nologo -v q 2>nul

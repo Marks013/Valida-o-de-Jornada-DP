@@ -17,6 +17,10 @@ namespace ValidadorJornada.Core.Helpers
             ValidacaoLoteConfig config)
         {
             var linhas = new List<LinhaExcelValidacao>();
+            string? ultimaMatricula = null;
+            string? ultimoNome = null;
+            string? ultimoCargo = null;
+            int? ultimaJornadaMinutos = null;
             
             for (int i = config.LinhaInicio - 1; i < planilha.Rows.Count; i++)
             {
@@ -32,8 +36,6 @@ namespace ValidadorJornada.Core.Helpers
                     LerHorariosIndividuais(row, linha, config);
                 }
                 
-                if (linha.Horarios.Count == 0) continue;
-                
                 if (config.UsarHorariosAgrupados)
                 {
                     linha.Matricula = ObterValorCelula(row, 0);
@@ -45,7 +47,30 @@ namespace ValidadorJornada.Core.Helpers
                     linha.Matricula = ObterValorCelula(row, 0); // Coluna A
                     linha.Nome = ObterValorCelula(row, 2); // ✅ CORRIGIDO: Coluna C (índice 2)
                     linha.Cargo = ObterValorCelula(row, 4); // Coluna E
+
+                    if (!string.IsNullOrWhiteSpace(linha.Nome)
+                        && !EhCabecalho(linha.Nome)
+                        && !EhLinhaTitulo(linha.Nome, linha.Cargo ?? string.Empty))
+                    {
+                        ultimaMatricula = linha.Matricula;
+                        ultimoNome = linha.Nome;
+                        ultimoCargo = linha.Cargo;
+                        ultimaJornadaMinutos = CalcularDuracaoLinha(linha.Horarios);
+                    }
+
+                    if (EhLinhaSabado(row) && string.IsNullOrWhiteSpace(linha.Nome))
+                    {
+                        linha.LinhaSabado = true;
+                        linha.Matricula = ultimaMatricula;
+                        linha.Nome = ultimoNome;
+                        linha.JornadaReferenciaMinutos = ultimaJornadaMinutos;
+                        linha.Cargo = string.IsNullOrWhiteSpace(ultimoCargo)
+                            ? "Sábado"
+                            : $"{ultimoCargo} - Sábado";
+                    }
                 }
+
+                if (linha.Horarios.Count == 0 && !linha.NaoSubordinadoHorario) continue;
                 
                 if (config.UsarHorariosAgrupados)
                 {
@@ -66,11 +91,45 @@ namespace ValidadorJornada.Core.Helpers
             
             return linhas;
         }
+
+        private static bool EhLinhaSabado(DataRow row)
+        {
+            var marcador = ObterValorCelula(row, 7) ?? string.Empty;
+            return marcador.Contains("Sábado", StringComparison.OrdinalIgnoreCase)
+                || marcador.Contains("Sabado", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int? CalcularDuracaoLinha(List<string> horarios)
+        {
+            var horariosValidos = horarios
+                .Where(h => !string.IsNullOrWhiteSpace(h) && h != "00:00")
+                .ToList();
+
+            if (horariosValidos.Count == 2
+                && TimeHelper.TryParseHorario(horariosValidos[0], out var inicio)
+                && TimeHelper.TryParseHorario(horariosValidos[1], out var fim))
+            {
+                return TimeHelper.CalcularDuracaoMinutos(inicio, fim);
+            }
+
+            if (horariosValidos.Count == 4
+                && TimeHelper.TryParseHorario(horariosValidos[0], out var h1Inicio)
+                && TimeHelper.TryParseHorario(horariosValidos[1], out var h1Fim)
+                && TimeHelper.TryParseHorario(horariosValidos[2], out var h2Inicio)
+                && TimeHelper.TryParseHorario(horariosValidos[3], out var h2Fim))
+            {
+                return TimeHelper.CalcularDuracaoMinutos(h1Inicio, h1Fim)
+                    + TimeHelper.CalcularDuracaoMinutos(h2Inicio, h2Fim);
+            }
+
+            return null;
+        }
         
         private static void LerHorariosIndividuais(DataRow row, LinhaExcelValidacao linha, ValidacaoLoteConfig config)
         {
             var horarios = new List<string>();
             var colunasHorario = new[] { 8, 10, 11, 13 }; // I, K, L, N
+            var horariosZerados = 0;
             
             foreach (var col in colunasHorario)
             {
@@ -81,14 +140,21 @@ namespace ValidadorJornada.Core.Helpers
                 if (valorRaw == null || valorRaw == DBNull.Value) continue;
                 
                 var horario = NormalizarHorarioRaw(valorRaw);
-                if (!string.IsNullOrEmpty(horario) && horario != "00:00")
+                if (horario == "00:00")
+                {
+                    horariosZerados++;
+                }
+                else if (!string.IsNullOrEmpty(horario))
                 {
                     horarios.Add(horario);
                 }
             }
             
             linha.Horarios = horarios;
-            linha.HorariosOriginais = string.Join(" ", horarios);
+            linha.NaoSubordinadoHorario = horarios.Count == 0 && horariosZerados == colunasHorario.Length;
+            linha.HorariosOriginais = linha.NaoSubordinadoHorario
+                ? string.Join(" ", Enumerable.Repeat("00:00", colunasHorario.Length))
+                : string.Join(" ", horarios);
         }
         
         private static void LerHorariosAgrupados(DataRow row, LinhaExcelValidacao linha, ValidacaoLoteConfig config)
@@ -161,14 +227,14 @@ namespace ValidadorJornada.Core.Helpers
             // ✅ PRIORIDADE 1: Formato HH:MM já válido
             if (valor.Contains(":"))
             {
-                var partes = valor.Split(':');
-                if (partes.Length >= 2 && 
-                    int.TryParse(partes[0], out int h) && 
-                    int.TryParse(partes[1], out int m))
+                if (TimeSpan.TryParse(
+                    valor,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var timeSpan))
                 {
-                    if (h >= 0 && h <= 23 && m >= 0 && m <= 59)
+                    if (timeSpan >= TimeSpan.Zero && timeSpan < TimeSpan.FromDays(1))
                     {
-                        return $"{h:D2}:{m:D2}";
+                        return FormatarMinutoDoDia(timeSpan.TotalMinutes);
                     }
                 }
             }
@@ -179,21 +245,7 @@ namespace ValidadorJornada.Core.Helpers
             {
                 if (fracao > 0 && fracao < 1)
                 {
-                    var totalMinutos = fracao * 1440.0;
-                    var minutosArredondados = (int)Math.Round(totalMinutos);
-                    
-                    if (totalMinutos - minutosArredondados > 0.5)
-                        minutosArredondados++;
-                    
-                    if (minutosArredondados >= 1440) minutosArredondados = 1439;
-                    
-                    var h = minutosArredondados / 60;
-                    var m = minutosArredondados % 60;
-                    
-                    if (h >= 0 && h <= 23)
-                    {
-                        return $"{h:D2}:{m:D2}";
-                    }
+                    return FormatarMinutoDoDia(fracao * 1440.0);
                 }
                 
                 // ✅ PRIORIDADE 3: Número inteiro (0-23 = horas)
@@ -228,7 +280,12 @@ namespace ValidadorJornada.Core.Helpers
             // ✅ PRIORIDADE 1: DateTime
             if (valorRaw is DateTime dt)
             {
-                return $"{dt.Hour:D2}:{dt.Minute:D2}";
+                return FormatarMinutoDoDia(dt.TimeOfDay.TotalMinutes);
+            }
+
+            if (valorRaw is TimeSpan timeSpan)
+            {
+                return FormatarMinutoDoDia(timeSpan.TotalMinutes);
             }
             
             // ✅ PRIORIDADE 2: Double direto
@@ -236,13 +293,7 @@ namespace ValidadorJornada.Core.Helpers
             {
                 if (fracao > 0 && fracao < 1)
                 {
-                    var totalMinutos = (int)Math.Round(fracao * 1440.0);
-                    if (totalMinutos >= 1440) totalMinutos = 1439;
-                    if (totalMinutos < 0) totalMinutos = 0;
-                    
-                    var h = totalMinutos / 60;
-                    var m = totalMinutos % 60;
-                    return $"{h:D2}:{m:D2}";
+                    return FormatarMinutoDoDia(fracao * 1440.0);
                 }
             }
             
@@ -256,44 +307,14 @@ namespace ValidadorJornada.Core.Helpers
                 {
                     if (frac > 0 && frac < 1)
                     {
-                        var totalMin = (int)Math.Round(frac * 1440.0);
-                        if (totalMin >= 1440) totalMin = 1439;
-                        
-                        var h = totalMin / 60;
-                        var m = totalMin % 60;
-                        return $"{h:D2}:{m:D2}";
+                        return FormatarMinutoDoDia(frac * 1440.0);
                     }
                 }
                 
                 // ✅ CRÍTICO: Detecta formato HH:MM e ajusta erros conhecidos do Excel
                 if (valorStr.Contains(":"))
                 {
-                    var resultado = NormalizarHorario(valorStr);
-                    
-                    // Ajusta horários que caíram 1 minuto devido a imprecisão do Excel
-                    if (!string.IsNullOrEmpty(resultado))
-                    {
-                        var partes = resultado.Split(':');
-                        if (partes.Length == 2 && 
-                            int.TryParse(partes[0], out int h) && 
-                            int.TryParse(partes[1], out int m))
-                        {
-                            // Padrão de erro do Excel: :59, :29, :49, :19 → arredonda para cima
-                            if (m == 59 || m == 29 || m == 49 || m == 19 || m == 9 || m == 39)
-                            {
-                                m++;
-                                if (m >= 60)
-                                {
-                                    m = 0;
-                                    h++;
-                                    if (h >= 24) h = 0;
-                                }
-                                return $"{h:D2}:{m:D2}";
-                            }
-                        }
-                    }
-                    
-                    return resultado;
+                    return NormalizarHorario(valorStr);
                 }
                 
                 // Fallback para outros formatos
@@ -301,6 +322,22 @@ namespace ValidadorJornada.Core.Helpers
             }
             
             return string.Empty;
+        }
+
+        private static string FormatarMinutoDoDia(double totalMinutos)
+        {
+            var minutoMaisProximo = Math.Round(totalMinutos, MidpointRounding.AwayFromZero);
+            var distanciaEmSegundos = Math.Abs(totalMinutos - minutoMaisProximo) * 60.0;
+            var minuto = distanciaEmSegundos <= 1.0
+                ? (int)minutoMaisProximo
+                : (int)Math.Floor(totalMinutos);
+
+            if (minuto >= 1440) minuto = 1439;
+            if (minuto < 0) minuto = 0;
+
+            var h = minuto / 60;
+            var m = minuto % 60;
+            return $"{h:D2}:{m:D2}";
         }
         
         private static string? ObterValorCelula(DataRow row, int index)
@@ -340,7 +377,7 @@ namespace ValidadorJornada.Core.Helpers
                 nomeUpper.Contains("LTDA") ||
                 nomeUpper.Contains("S/A") ||
                 nomeUpper.Contains("S.A.") ||
-                nomeUpper.Contains("ME") ||
+                Regex.IsMatch(nomeUpper, @"\bME\b") ||
                 nomeUpper.Contains("EIRELI") ||
                 nomeUpper.Contains("PLANALTO") ||
                 nomeUpper.Contains("PLANEJAMENTO") ||

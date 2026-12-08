@@ -24,7 +24,12 @@ namespace ValidadorJornada.Views
                 var codigoService = new CodigoService(jornadaConfig.SkipHeadersOnImport);
                 var validator = new JornadaValidator(jornadaConfig, codigoService);
                 
-                DataContext = new MainViewModel(validator, historicoService, codigoService);
+                DataContext = new MainViewModel(validator, historicoService, codigoService, configService);
+                if (!string.IsNullOrWhiteSpace(configService.AvisoCarregamento))
+                {
+                    MessageBox.Show(configService.AvisoCarregamento, "Regras e jornadas",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
 
                 // Adiciona validação de entrada em tempo real
                 txtHorarios.PreviewTextInput += TxtHorarios_PreviewTextInput;

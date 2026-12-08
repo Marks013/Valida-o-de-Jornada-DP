@@ -35,6 +35,7 @@
                 <!-- Checkbox Validar Interjornada -->
                 <CheckBox Grid.Row="0" 
                           IsChecked="{Binding ValidarInterjornadaAtivo}" 
+                          IsEnabled="{Binding InterjornadaDisponivel}"
                           Margin="0,0,0,10">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Validar Interjornada" 

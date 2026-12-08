@@ -122,18 +122,27 @@ namespace ValidadorJornada.Core.Helpers
 
         public static TimeSpan ExtrairPrimeiroHorario(string horarios)
         {
-            var lista = horarios.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (lista.Length > 0 && TryParseHorario(lista[0], out var primeiro))
-                return primeiro;
-            return TimeSpan.Zero;
+            TryExtrairPrimeiroHorario(horarios, out var primeiro);
+            return primeiro;
         }
 
         public static TimeSpan ExtrairUltimoHorario(string horarios)
         {
-            var lista = horarios.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (lista.Length > 0 && TryParseHorario(lista[lista.Length - 1], out var ultimo))
-                return ultimo;
-            return TimeSpan.Zero;
+            TryExtrairUltimoHorario(horarios, out var ultimo);
+            return ultimo;
+        }
+
+        public static bool TryExtrairPrimeiroHorario(string? horarios, out TimeSpan primeiro)
+        {
+            var texto = horarios?.Trim() ?? string.Empty;
+            var espaco = texto.IndexOf(' ');
+            return TryParseHorario(espaco < 0 ? texto : texto[..espaco], out primeiro);
+        }
+
+        public static bool TryExtrairUltimoHorario(string? horarios, out TimeSpan ultimo)
+        {
+            var texto = horarios?.Trim() ?? string.Empty;
+            return TryParseHorario(texto[(texto.LastIndexOf(' ') + 1)..], out ultimo);
         }
     }
 }

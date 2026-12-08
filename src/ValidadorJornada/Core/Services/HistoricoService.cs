@@ -18,15 +18,16 @@ namespace ValidadorJornada.Core.Services
         private string? _jornadaPrincipalPendente = null;
         private bool _disposed = false;
 
-        public HistoricoService(int cacheMinutos = 30)
+        public HistoricoService(int cacheMinutos = 30) : this(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ValidadorJornada"),
+            cacheMinutos)
+        {
+        }
+
+        public HistoricoService(string appFolder, int cacheMinutos = 30)
         {
             _cacheMinutos = cacheMinutos;
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            var appFolder = Path.Combine(appData, "ValidadorJornada");
-            
-            if (!Directory.Exists(appFolder))
-                Directory.CreateDirectory(appFolder);
-                
+            Directory.CreateDirectory(appFolder);
             _historicoPath = Path.Combine(appFolder, "historico.json");
         }
 

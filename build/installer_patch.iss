@@ -1,8 +1,11 @@
 #define MyAppName "Validador de Jornada DP"
-#define MyAppVersion "5.1.2"
+#define MyAppVersion "5.1.4"
 #define MyAppPublisher "Samuel Fernandes - DP"
 #define MyAppExeName "ValidadorJornada.exe"
-#define MyAppPassword "U35mOyNY"
+#define MyAppPassword GetEnv("VALIDADOR_JORNADA_INSTALL_PASSWORD")
+#if MyAppPassword == ""
+    #error Defina VALIDADOR_JORNADA_INSTALL_PASSWORD para gerar o instalador protegido.
+#endif
 
 [Setup]
 AppId={{8F7A9B2C-3D4E-5F6A-7B8C-9D0E1F2A3B4C}
@@ -36,33 +39,24 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [CustomMessages]
-brazilianportuguese.PasswordPrompt=Digite a senha de atualização:
-brazilianportuguese.InvalidPassword=Senha incorreta! A atualização será cancelada.
-brazilianportuguese.PasswordTitle=Autenticação Necessária
-brazilianportuguese.PasswordDescription=Este patch é protegido por senha.%n%nContate o administrador do sistema para obter a senha.
-brazilianportuguese.PatchInfo=Atualização de Patch
 brazilianportuguese.VersionCheck=Verificando versão instalada...
 
 [Files]
-Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: Is64BitInstallMode
-Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Is64BitInstallMode
-Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\manifest.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "checksums.sha256"; Check: Is64BitInstallMode
+Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "checksums.sha256"; Check: not Is64BitInstallMode
+Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\manifest.json"; DestDir: "{app}"; Flags: ignoreversion noencryption
 Source: "{#SourcePath}..\tools\RollbackHelper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\tools\RollbackHelper.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: files; Name: "{app}\checksums.sha256"
+Type: files; Name: "{app}\mscordaccore*.dll"
 
 [Code]
 var
   BackupPath: String;
   InstallPath: String;
-  PasswordPage: TInputQueryWizardPage;
-  InstallPassword: String;
-  MaxAttempts: Integer;
-  CurrentAttempt: Integer;
-
-// Senha de atualização (deve ser a mesma do instalador completo)
-const
-  INSTALL_PASSWORD = 'U35mOyNY';
 
 function StrPos(const SubStr, Str: String; Offset: Integer): Integer;
 var
@@ -145,69 +139,6 @@ begin
     Result := ExpandConstant('{autopf}\ValidadorJornada');
 end;
 
-procedure InitializeWizard;
-begin
-  MaxAttempts := 3;
-  CurrentAttempt := 0;
-  
-  // Criar página de senha (após verificação de versão)
-  PasswordPage := CreateInputQueryPage(wpWelcome,
-    ExpandConstant('{cm:PasswordTitle}'),
-    ExpandConstant('{cm:PasswordDescription}'),
-    ExpandConstant('{cm:PatchInfo}'));
-  
-  PasswordPage.Add(ExpandConstant('{cm:PasswordPrompt}'), True);
-end;
-
-function ShouldSkipPage(PageID: Integer): Boolean;
-begin
-  Result := False;
-  
-  // Não pular a página de senha
-  if PageID = PasswordPage.ID then
-    Result := False;
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  ErrorMsg: String;
-begin
-  Result := True;
-  
-  if CurPageID = PasswordPage.ID then
-  begin
-    InstallPassword := PasswordPage.Values[0];
-    
-    // Verificar senha
-    if InstallPassword <> INSTALL_PASSWORD then
-    begin
-      CurrentAttempt := CurrentAttempt + 1;
-      
-      if CurrentAttempt >= MaxAttempts then
-      begin
-        MsgBox(ExpandConstant('{cm:InvalidPassword}') + #13#10 + 
-               'Tentativas esgotadas (' + IntToStr(MaxAttempts) + ').',
-               mbError, MB_OK);
-        Result := False;
-        WizardForm.Close;
-      end
-      else
-      begin
-        ErrorMsg := 'Senha incorreta!' + #13#10 + 
-                    'Tentativa ' + IntToStr(CurrentAttempt) + ' de ' + IntToStr(MaxAttempts);
-        MsgBox(ErrorMsg, mbError, MB_OK);
-        Result := False;
-        PasswordPage.Values[0] := '';
-      end;
-    end
-    else
-    begin
-      // Senha correta
-      CurrentAttempt := 0;
-    end;
-  end;
-end;
-
 function InitializeSetup(): Boolean;
 var
   InstalledVersion, BaseVersion, ManifestPath: String;
@@ -217,7 +148,7 @@ begin
   // Verificar se aplicativo está instalado
   if not GetInstallationInfo(InstalledVersion, InstallPath) then
   begin
-    MsgBox('Aplicativo não encontrado.' + #13#10 + 
+    MsgBox('Aplicativo não encontrado.' + #13#10 +
            'Instale a versão completa primeiro.', mbError, MB_OK);
     Exit;
   end;
