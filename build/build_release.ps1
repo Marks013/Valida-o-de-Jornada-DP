@@ -7,6 +7,7 @@ param(
     [ValidateSet('x64', 'x86')]
     [string]$TestArchitecture,
     [switch]$SkipInstaller,
+    [switch]$SemSenha,
     [switch]$RequireInstaller,
     [switch]$Interactive,
     [string]$InstallerCompiler,
@@ -193,10 +194,14 @@ try {
         throw 'Escolha -RequireInstaller ou -SkipInstaller.'
     }
 
+    if ($SemSenha -and $Mode -ne 'Full') {
+        throw '-SemSenha vale somente para o instalador completo.'
+    }
+
     $compiler = $null
     if (-not $SkipInstaller) {
         $compiler = Get-InstallerCompiler
-        $hasPassword = -not [string]::IsNullOrWhiteSpace($env:VALIDADOR_JORNADA_INSTALL_PASSWORD)
+        $hasPassword = $SemSenha -or -not [string]::IsNullOrWhiteSpace($env:VALIDADOR_JORNADA_INSTALL_PASSWORD)
         if ($compiler) {
             Write-Host "Compilador do Inno Setup: $compiler"
             if ($Interactive -and -not $hasPassword) {
@@ -394,10 +399,12 @@ try {
                 $credential = [pscredential]::new('Inno Setup', $installerPassword)
                 $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = $credential.GetNetworkCredential().Password
             }
-            Invoke-CheckedCommand $compiler @(
-                '/Qp', "/DMyAppVersion=$version", "/O$($installerStage.FullName)",
-                (Join-Path $PSScriptRoot $installerScript)
-            )
+            $compilerArguments = @('/Qp', "/DMyAppVersion=$version", "/O$($installerStage.FullName)")
+            if ($SemSenha) {
+                $compilerArguments += '/DSemSenha'
+            }
+            $compilerArguments += Join-Path $PSScriptRoot $installerScript
+            Invoke-CheckedCommand $compiler $compilerArguments
         }
         finally {
             $env:VALIDADOR_JORNADA_INSTALL_PASSWORD = $previousPassword

@@ -4,9 +4,12 @@
 #endif
 #define MyAppPublisher "Samuel Fernandes - DP"
 #define MyAppExeName "ValidadorJornada.exe"
-#define MyAppPassword GetEnv("VALIDADOR_JORNADA_INSTALL_PASSWORD")
-#if MyAppPassword == ""
-    #error Defina VALIDADOR_JORNADA_INSTALL_PASSWORD para gerar o instalador protegido.
+; A senha só é dispensada quando o build recebe -SemSenha.
+#ifndef SemSenha
+    #define MyAppPassword GetEnv("VALIDADOR_JORNADA_INSTALL_PASSWORD")
+    #if MyAppPassword == ""
+        #error Defina VALIDADOR_JORNADA_INSTALL_PASSWORD para gerar o instalador protegido.
+    #endif
 #endif
 
 #if VER < EncodeVer(6,3,0)
@@ -25,8 +28,10 @@ OutputDir={#SourcePath}..\releases\Output
 OutputBaseFilename=ValidadorJornada_Setup_{#MyAppVersion}
 SetupIconFile={#SourcePath}..\src\ValidadorJornada\Resources\icon.ico
 
+#ifndef SemSenha
 Encryption=yes
 Password={#MyAppPassword}
+#endif
 
 ; Compressão máxima
 Compression=lzma2/ultra64

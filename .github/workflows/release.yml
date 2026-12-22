@@ -1,0 +1,64 @@
+name: Publicar instalador
+
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    name: Compilar, testar e publicar
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Testes
+        run: dotnet test tests/ValidadorJornada.Tests/ValidadorJornada.Tests.csproj --configuration Release --arch x64
+      - name: Instalar Obfuscar na pasta do projeto
+        run: dotnet tool install Obfuscar.GlobalTool --tool-path build/.tools/obfuscar --version 3.0.2
+      - name: Gerar o instalador
+        shell: pwsh
+        run: |
+          ./build/build_release.ps1 -Mode Full -RequireInstaller -SemSenha
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Testar a instalação silenciosa
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/ValidadorJornada/ValidadorJornada.csproj -Raw
+          $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          $setup = "releases/Output/ValidadorJornada_Setup_$version.exe"
+          $directory = Join-Path $env:RUNNER_TEMP 'instalado'
+          $result = Start-Process -FilePath $setup -PassThru -Wait -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-',
+            ('/DIR="{0}"' -f $directory))
+          if ($result.ExitCode -ne 0) { throw "O instalador retornou $($result.ExitCode)." }
+          if (-not (Test-Path (Join-Path $directory 'ValidadorJornada.exe'))) { throw 'Executável não instalado.' }
+          "VERSAO=$version" >> $env:GITHUB_ENV
+          $hash = (Get-FileHash $setup).Hash
+          "SHA-256 do instalador: $hash" | Set-Content notas.txt -Encoding utf8
+      - name: Publicar a release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "ValidadordeJornadaDP$env:VERSAO"
+          $setup = "releases/Output/ValidadorJornada_Setup_$env:VERSAO.exe"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha=$env:GITHUB_SHA -F force=true
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --notes-file notas.txt
+          } else {
+            gh release create $tag $setup --title "Validador de Jornada DP $env:VERSAO" --notes-file notas.txt --target $env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
