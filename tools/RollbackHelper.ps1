@@ -1,52 +1,61 @@
-﻿param(
-    [string]$AppPath = "$env:ProgramFiles\ValidadorJornada"
+param(
+    [string]$AppPath = $PSScriptRoot
 )
 
-# Verificar privilégios
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$ErrorActionPreference = 'Stop'
+$scheduleBook = 'Banco Horario.xlsx'
 
-if (-not $isAdmin) {
-    Write-Host "ERRO: Execute como Administrador" -ForegroundColor Red
-    Write-Host "Clique com botao direito > Executar como administrador" -ForegroundColor Yellow
-    Read-Host "`nPressione Enter para sair"
-    exit 1
+function Exit-Helper([string]$Message, [string]$Color, [int]$Code) {
+    Write-Host "`n$Message" -ForegroundColor $Color
+    Read-Host "`nPressione Enter para sair" | Out-Null
+    exit $Code
 }
 
-$parent = Split-Path $AppPath
-$backups = Get-ChildItem -Path $parent -Directory -Filter "*.backup*" |
-           Sort-Object LastWriteTime -Descending
+$executable = Join-Path $AppPath 'ValidadorJornada.exe'
+if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+    Exit-Helper "Validador de Jornada nao encontrado em: $AppPath" Red 1
+}
 
+$app = Get-Item -LiteralPath $AppPath
+$running = Get-Process -Name 'ValidadorJornada' -ErrorAction SilentlyContinue
+if ($running) {
+    Exit-Helper 'Feche o Validador de Jornada e tente novamente.' Yellow 1
+}
+
+# Somente os backups que o patch criou para esta instalacao.
+$backups = @(Get-ChildItem -LiteralPath $app.Parent.FullName -Directory |
+    Where-Object { $_.Name -match ('^' + [regex]::Escape($app.Name) + '\.backup(-\d+)?$') -and
+        (Test-Path -LiteralPath (Join-Path $_.FullName 'ValidadorJornada.exe') -PathType Leaf) } |
+    Sort-Object LastWriteTime -Descending)
 if ($backups.Count -eq 0) {
-    Write-Host "Nenhum backup encontrado em: $parent" -ForegroundColor Red
-    Read-Host "`nPressione Enter para sair"
-    exit 1
+    Exit-Helper "Nenhum backup encontrado em: $($app.Parent.FullName)" Yellow 1
 }
 
-Write-Host "=== ROLLBACK HELPER ===" -ForegroundColor Cyan
-Write-Host "`nBackups disponiveis:" -ForegroundColor White
+Write-Host '=== ROLLBACK HELPER ===' -ForegroundColor Cyan
+Write-Host "`nBackups disponiveis:"
 for ($i = 0; $i -lt $backups.Count; $i++) {
     Write-Host "  [$i] $($backups[$i].Name) - $($backups[$i].LastWriteTime)" -ForegroundColor Yellow
 }
 
+$index = 0
 $choice = Read-Host "`nEscolha o numero do backup"
-
-if ([int]::TryParse($choice, [ref]$null) -and [int]$choice -ge 0 -and [int]$choice -lt $backups.Count) {
-    $backup = $backups[[int]$choice]
-    
-    Write-Host "`nRestaurando de: $($backup.Name)..." -ForegroundColor Cyan
-    
-    try {
-        if (Test-Path $AppPath) {
-            Remove-Item -Path $AppPath -Recurse -Force -ErrorAction Stop
-        }
-        Copy-Item -Path $backup.FullName -Destination $AppPath -Recurse -Force -ErrorAction Stop
-        Write-Host "`nConcluido! Aplicacao restaurada." -ForegroundColor Green
-    }
-    catch {
-        Write-Host "`nERRO: $($_.Exception.Message)" -ForegroundColor Red
-    }
-} else {
-    Write-Host "`nOpcao invalida" -ForegroundColor Red
+if (-not [int]::TryParse($choice, [ref]$index) -or $index -lt 0 -or $index -ge $backups.Count) {
+    Exit-Helper 'Opcao invalida.' Red 1
 }
 
-Read-Host "`nPressione Enter para sair"
+$backup = $backups[$index]
+$safety = '{0}.antes-rollback-{1}' -f $app.FullName, (Get-Date -Format 'yyyyMMdd-HHmmss')
+try {
+    Write-Host "`nPreservando a instalacao atual em: $safety"
+    Copy-Item -LiteralPath $app.FullName -Destination $safety -Recurse
+
+    Write-Host "Restaurando de: $($backup.Name)..." -ForegroundColor Cyan
+    Get-ChildItem -LiteralPath $backup.FullName -Force |
+        Where-Object { $_.Name -ne $scheduleBook } |
+        Copy-Item -Destination $app.FullName -Recurse -Force
+}
+catch {
+    Exit-Helper "ERRO: $($_.Exception.Message)`nCopia da instalacao anterior: $safety" Red 1
+}
+
+Exit-Helper 'Concluido. Aplicacao restaurada.' Green 0

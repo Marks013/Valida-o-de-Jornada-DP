@@ -134,23 +134,21 @@ Assina executável com certificado:
 ## Rollback Manual
 
 ### PowerShell
+Na pasta em que o aplicativo está instalado:
 ```powershell
-.\tools\RollbackHelper.ps1 -Version "4.1.0"
+.\RollbackHelper.ps1
 ```
 
 ### Batch
 ```batch
-cd tools
 RollbackHelper.bat
-> Digite a versão base: 4.1.0
 ```
 
 **Processo**:
-1. Lista backups disponíveis
-2. Valida integridade (SHA256)
-3. Para aplicação se rodando
-4. Restaura arquivos
-5. Reinicia aplicação
+1. Exige que o aplicativo esteja fechado
+2. Lista os backups desta instalação
+3. Copia a instalação atual para uma pasta `.antes-rollback-<data>`
+4. Restaura o backup escolhido, sem alterar `Banco Horario.xlsx`
 
 ## Instaladores Inno Setup
 
@@ -355,7 +353,7 @@ cd build && build_patch.bat
 certutil -hashfile ValidadorJornada.exe SHA256
 
 # Rollback para 4.1.0
-.\tools\RollbackHelper.ps1 -Version "4.1.0"
+.\RollbackHelper.ps1
 
 # Listar patches disponíveis
 dir releases\patch_*

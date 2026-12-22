@@ -8,10 +8,10 @@
     <AssemblyName>ValidadorJornada</AssemblyName>
     
     <!-- *** VERSÃO CENTRALIZADA *** -->
-    <Version>5.2.0</Version>
-    <AssemblyVersion>5.2.0</AssemblyVersion>
-    <FileVersion>5.2.0.0</FileVersion>
-    <InformationalVersion>07/12/2026</InformationalVersion>
+    <Version>5.2.1</Version>
+    <AssemblyVersion>5.2.1</AssemblyVersion>
+    <FileVersion>5.2.1.0</FileVersion>
+    <InformationalVersion>21/12/2026</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     
     <!-- *** METADADOS *** -->
@@ -25,13 +25,16 @@
     <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- Mantém somente os textos do WPF em português na publicação. -->
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- ✅ DEPENDÊNCIAS UTILIZADAS -->
     <PackageReference Include="ExcelDataReader" Version="3.6.0" />
     <PackageReference Include="ExcelDataReader.DataSet" Version="3.6.0" />
-    <PackageReference Include="QuestPDF" Version="2024.3.10" />
+    <!-- Os targets do QuestPDF só copiam a pasta LatoFont. Os PDFs usam Segoe UI e Arial, do Windows. -->
+    <PackageReference Include="QuestPDF" Version="2024.3.10" ExcludeAssets="build;buildTransitive" />
     <PackageReference Include="EPPlus" Version="7.5.4" />
     
     <!-- ❌ REMOVIDO: Newtonsoft.Json (não utilizado - projeto usa System.Text.Json) -->

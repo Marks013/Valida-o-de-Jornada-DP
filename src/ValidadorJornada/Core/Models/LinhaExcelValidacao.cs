@@ -4,7 +4,7 @@ namespace ValidadorJornada.Core.Models
 {
     public class LinhaExcelValidacao
     {
-        public const string RotuloNaoSubordinadoHorario = "NÃO SUBORNIDADO Á HORÁRIO";
+        public const string RotuloNaoSubordinadoHorario = "NÃO SUBORDINADO A HORÁRIO";
 
         public int NumeroLinha { get; set; }
         public string? Matricula { get; set; }

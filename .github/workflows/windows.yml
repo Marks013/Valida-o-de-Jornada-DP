@@ -66,6 +66,8 @@ jobs:
           $published = (Get-FileHash -LiteralPath "releases/$version/x64/ValidadorJornada.exe").Hash
           if ($installed -ne $published) { throw 'O instalador selecionou o executável incorreto para o Windows x64.' }
           Write-Output 'Instalação silenciosa selecionou a versão x64.'
+          $folders = (Get-ChildItem -LiteralPath $directory -Directory | Sort-Object Name).Name -join ','
+          if ($folders -ne 'pt-BR,Resources') { throw "O instalador criou pastas inesperadas: $folders" }
 
           $jornadaProfile = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'ValidadorJornada')
           $userSettings = Join-Path $jornadaProfile.FullName 'regras-jornadas.json'

@@ -1,6 +1,6 @@
 ﻿#define MyAppName "Validador de Jornada DP"
 #ifndef MyAppVersion
-    #define MyAppVersion "5.2.0"
+    #define MyAppVersion "5.2.1"
 #endif
 #define MyAppPublisher "Samuel Fernandes - DP"
 #define MyAppExeName "ValidadorJornada.exe"
@@ -51,9 +51,14 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"
 
+#include "installer_cleanup.iss"
+; Versões antigas do depurador do .NET têm o número da versão no nome e se acumulavam.
+Type: files; Name: "{app}\mscordaccore_*.dll"
+; O utilitário de rollback acompanha apenas o patch, que cria os backups.
+Type: files; Name: "{app}\RollbackHelper.ps1"
+Type: files; Name: "{app}\RollbackHelper.bat"
+
 [Files]
-Source: "{#SourcePath}..\tools\RollbackHelper.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourcePath}..\tools\RollbackHelper.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 Source: "{#SourcePath}..\releases\{#MyAppVersion}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs solidbreak; Excludes: "checksums.sha256"; Check: Is64BitInstallMode
@@ -94,14 +99,3 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  AppDataPath: String;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    AppDataPath := ExpandConstant('{userappdata}\ValidadorJornada');
-    if not DirExists(AppDataPath) then
-      CreateDir(AppDataPath);
-  end;
-end;

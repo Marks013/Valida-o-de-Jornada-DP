@@ -112,12 +112,12 @@ namespace ValidadorJornada.Views
         /// </summary>
         private async void FlashInvalidInput(TextBox textBox)
         {
-            var originalBorder = textBox.BorderBrush;
-            textBox.BorderBrush = System.Windows.Media.Brushes.Red;
+            // O campo não tem borda própria; o valor original volta mesmo com vários erros seguidos.
+            textBox.SetCurrentValue(BackgroundProperty, System.Windows.Media.Brushes.MistyRose);
             
             await System.Threading.Tasks.Task.Delay(200);
             
-            textBox.BorderBrush = originalBorder;
+            textBox.InvalidateProperty(BackgroundProperty);
         }
 
         protected override void OnClosed(EventArgs e)

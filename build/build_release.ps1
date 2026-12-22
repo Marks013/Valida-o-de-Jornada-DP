@@ -314,6 +314,12 @@ try {
             }
         }
 
+        $allowedFolders = @('Resources', 'pt-BR')
+        $unexpectedFolders = @(Get-ChildItem -LiteralPath $output -Directory | Where-Object { $_.Name -notin $allowedFolders })
+        if ($unexpectedFolders.Count -gt 0) {
+            throw "O build $architecture contem pastas sem uso: $($unexpectedFolders.Name -join ', ')."
+        }
+
         if ($Obfuscate) {
             $assembly = Join-Path $output 'ValidadorJornada.dll'
             $protectedAssembly = Join-Path $output 'ValidadorJornada_protected.dll'

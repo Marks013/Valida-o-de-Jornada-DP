@@ -183,23 +183,6 @@ namespace ValidadorJornada.Core.Helpers
                 }
             }
             
-            var horariosNumeros = Regex.Matches(texto, @"\b(\d{3,4})\b");
-            foreach (Match match in horariosNumeros)
-            {
-                var numero = match.Value.PadLeft(4, '0');
-                var h = int.Parse(numero.Substring(0, 2));
-                var m = int.Parse(numero.Substring(2, 2));
-                
-                if (h >= 0 && h <= 23 && m >= 0 && m <= 59)
-                {
-                    var horario = $"{h:D2}:{m:D2}";
-                    if (!horarios.Contains(horario))
-                    {
-                        horarios.Add(horario);
-                    }
-                }
-            }
-            
             return horarios.Distinct().OrderBy(h => h).ToList();
         }
         
@@ -311,13 +294,6 @@ namespace ValidadorJornada.Core.Helpers
                     }
                 }
                 
-                // ✅ CRÍTICO: Detecta formato HH:MM e ajusta erros conhecidos do Excel
-                if (valorStr.Contains(":"))
-                {
-                    return NormalizarHorario(valorStr);
-                }
-                
-                // Fallback para outros formatos
                 return NormalizarHorario(valorStr);
             }
             

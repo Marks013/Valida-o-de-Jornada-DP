@@ -19,8 +19,6 @@ namespace ValidadorJornada.Core.Services
             
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             _logPath = Path.Combine(appData, "ValidadorJornada", "logs");
-
-            Directory.CreateDirectory(_logPath);
         }
 
         public ExportResult ExportarJornadasIndividuais(
@@ -92,6 +90,7 @@ namespace ValidadorJornada.Core.Services
         {
             try
             {
+                Directory.CreateDirectory(_logPath);
                 var logFile = Path.Combine(_logPath, "export.log");
                 var entry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} - {total} jornadas exportadas → {caminho}\n";
                 File.AppendAllText(logFile, entry);
@@ -103,6 +102,7 @@ namespace ValidadorJornada.Core.Services
         {
             try
             {
+                Directory.CreateDirectory(_logPath);
                 var logFile = Path.Combine(_logPath, "export_errors.log");
                 var entry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} - ERRO: {ex.Message}\n{ex.StackTrace}\n\n";
                 File.AppendAllText(logFile, entry);

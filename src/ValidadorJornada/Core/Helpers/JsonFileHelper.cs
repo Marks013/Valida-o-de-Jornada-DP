@@ -21,7 +21,8 @@ namespace ValidadorJornada.Core.Helpers
         };
 
         /// <summary>
-        /// Carrega objeto JSON com tratamento de erros e backup
+        /// Carrega objeto JSON. Conteúdo corrompido vai para um backup; falhas de acesso
+        /// são propagadas para que uma gravação posterior não substitua dados existentes.
         /// </summary>
         public static T? Load<T>(string filePath) where T : class, new()
         {
@@ -46,7 +47,7 @@ namespace ValidadorJornada.Core.Helpers
             catch (Exception ex)
             {
                 LogError(filePath, $"Erro ao ler: {ex.Message}");
-                return new T();
+                throw new InvalidOperationException($"Não foi possível ler o arquivo: {filePath}", ex);
             }
         }
 
@@ -95,18 +96,15 @@ namespace ValidadorJornada.Core.Helpers
         /// </summary>
         private static void BackupCorruptedFile(string filePath)
         {
+            var backupPath = $"{filePath}.corrupted_{DateTime.Now:yyyyMMddHHmmss}.bak";
             try
             {
-                if (File.Exists(filePath))
-                {
-                    var backupPath = $"{filePath}.corrupted_{DateTime.Now:yyyyMMddHHmmss}.bak";
-                    File.Copy(filePath, backupPath);
-                    File.Delete(filePath);
-                }
+                File.Move(filePath, backupPath);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Silencioso
+                LogError(filePath, $"Erro ao criar backup: {ex.Message}");
+                throw new InvalidOperationException($"O arquivo está corrompido e não pôde ser preservado: {filePath}", ex);
             }
         }
 

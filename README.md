@@ -153,6 +153,7 @@ ValidadorJornada/
 - Um único instalador detecta a arquitetura do Windows e inclui o aplicativo e o .NET Desktop Runtime correspondentes.
 - Instalação x64 no Windows x64 e no Windows 11 Arm64 com emulação x64. Instalação x86 nas edições de 32 bits do Windows 10.
 - Requer Windows 10 build 17763 ou posterior. Isso inclui o Windows 10 22H2 e o Windows 11 26H2. O suporte da Microsoft depende da edição e do ciclo de manutenção do Windows.
+- A instalação contém somente as pastas `Resources` (regras padrão) e `pt-BR` (textos do WPF). Ao atualizar, o instalador remove as pastas de outros idiomas e a `LatoFont` das versões anteriores.
 - Para migrar da versão 5.1.x, use o instalador completo. Ele mantém o histórico, o banco de códigos e as regras já salvas.
 - Na desinstalação interativa, é possível escolher separadamente a remoção da planilha `Banco Horario.xlsx` e a dos dados do usuário (histórico, códigos e configurações). A desinstalação silenciosa remove a planilha da pasta de instalação e preserva os dados do perfil.
 
@@ -160,7 +161,7 @@ ValidadorJornada/
 ```xml
 <PackageReference Include="ExcelDataReader" Version="3.6.0" />
 <PackageReference Include="ExcelDataReader.DataSet" Version="3.6.0" />
-    <PackageReference Include="QuestPDF" Version="2024.3.10" />
+    <PackageReference Include="QuestPDF" Version="2024.3.10" ExcludeAssets="build;buildTransitive" />
     <PackageReference Include="EPPlus" Version="7.5.4" />
 ```
 
@@ -414,8 +415,9 @@ releases/
 ```
 
 ### Rollback Manual
+O patch instala o utilitário na pasta do aplicativo e cria o backup ao lado dela. Feche o Validador e execute:
 ```powershell
-.\tools\RollbackHelper.ps1
+.\RollbackHelper.ps1
 ```
 
 ## 🐛 Troubleshooting
@@ -443,7 +445,7 @@ releases/
 
 ---
 
-**Versão**: 5.2.0
+**Versão**: 5.2.1
 **Autor**: Samuel Fernandes - DP  
 **Data**: Outubro 2025  
 **Licença**: Uso interno

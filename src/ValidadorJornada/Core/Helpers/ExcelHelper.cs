@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -16,12 +17,15 @@ namespace ValidadorJornada.Core.Helpers
         {
             var lista = new List<(string, string)>();
 
-            using var stream = File.Open(caminhoArquivo, FileMode.Open, FileAccess.Read);
+            using var stream = File.Open(caminhoArquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = ExcelReaderFactory.CreateReader(stream);
 
             int linhaAtual = 0;
             while (reader.Read())
             {
+                if (reader.FieldCount < 2)
+                    throw new InvalidOperationException("A planilha precisa ter o código na coluna A e os horários na coluna B.");
+
                 if (skipHeader && linhaAtual == 0)
                 {
                     linhaAtual++;

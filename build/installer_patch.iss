@@ -1,6 +1,6 @@
 ﻿#define MyAppName "Validador de Jornada DP"
 #ifndef MyAppVersion
-    #define MyAppVersion "5.2.0"
+    #define MyAppVersion "5.2.1"
 #endif
 #define MyAppPublisher "Samuel Fernandes - DP"
 #define MyAppExeName "ValidadorJornada.exe"
@@ -47,8 +47,11 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
+#include "installer_cleanup.iss"
+Type: files; Name: "{app}\manifest.json"
+
 [Files]
-Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\manifest.json"; DestDir: "{app}"; Flags: ignoreversion noencryption
+Source: "{#SourcePath}..\releases\patch_{#MyAppVersion}\manifest.json"; Flags: dontcopy noencryption
 Source: "{#SourcePath}..\tools\RollbackHelper.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\tools\RollbackHelper.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}..\Banco Horario.xlsx"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall

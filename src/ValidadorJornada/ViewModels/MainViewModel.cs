@@ -230,12 +230,12 @@ namespace ValidadorJornada.ViewModels
                 if (AutoFormatarHorarios)
                 {
                     if (HorarioFormatter.PrecisaFormatar(Horarios))
-                        Horarios = HorarioFormatter.FormatarHorarios(Horarios);
+                        Horarios = FormatarSemPerdas(Horarios);
 
                     if (!string.IsNullOrWhiteSpace(HorariosDomingoFeriado) &&
                         HorarioFormatter.PrecisaFormatar(HorariosDomingoFeriado))
                     {
-                        HorariosDomingoFeriado = HorarioFormatter.FormatarHorarios(HorariosDomingoFeriado);
+                        HorariosDomingoFeriado = FormatarSemPerdas(HorariosDomingoFeriado);
                     }
                 }
 
@@ -264,6 +264,16 @@ namespace ValidadorJornada.ViewModels
             {
                 IsLoading = false;
             }
+        }
+
+        // O formatador omite horários inválidos; nesse caso, o texto original segue para a validação apontar o erro.
+        private static string FormatarSemPerdas(string horarios)
+        {
+            var formatados = HorarioFormatter.FormatarHorarios(horarios);
+            return ContarHorarios(formatados) == ContarHorarios(horarios) ? formatados : horarios;
+
+            static int ContarHorarios(string texto) =>
+                texto.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         }
 
         private void ValidarSimples()

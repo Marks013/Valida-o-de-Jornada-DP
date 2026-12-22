@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using ValidadorJornada.Core.Helpers;
 
@@ -68,7 +69,7 @@ namespace ValidadorJornada.Core.Services
                 
             try
             {
-                var codigos = CarregarCodigos();
+                var codigos = new Dictionary<string, string>(CarregarCodigos());
                 var horarioNormalizado = HorarioNormalizer.Normalizar(horarios);
                 
                 if (string.IsNullOrWhiteSpace(codigo))
@@ -99,7 +100,7 @@ namespace ValidadorJornada.Core.Services
                 
             try
             {
-                var codigos = CarregarCodigos();
+                var codigos = new Dictionary<string, string>(CarregarCodigos());
                 var horarioNormalizado = HorarioNormalizer.Normalizar(horarios);
                 
                 if (codigos.Remove(horarioNormalizado))
@@ -215,7 +216,7 @@ namespace ValidadorJornada.Core.Services
                     codigosImportados = ImportarCsv(caminhoArquivo, result, cancelamento);
                     break;
                 case ".json":
-                    codigosImportados = ImportarJson(caminhoArquivo);
+                    codigosImportados = ImportarJson(caminhoArquivo, result, cancelamento);
                     break;
                 default:
                     throw new InvalidOperationException("Formato não suportado. Use .xlsx, .xls, .csv ou .json");
@@ -336,11 +337,33 @@ namespace ValidadorJornada.Core.Services
             return codigos;
         }
 
-        private Dictionary<string, string> ImportarJson(string caminhoArquivo)
+        private static Dictionary<string, string> ImportarJson(
+            string caminhoArquivo, ImportResult result, CancellationToken cancelamento)
         {
-            // ✅ REFATORADO: Usa JsonFileHelper
-            return JsonFileHelper.Load<Dictionary<string, string>>(caminhoArquivo) 
-                ?? new Dictionary<string, string>();
+            // O arquivo é do usuário: um JSON inválido gera erro e permanece intacto.
+            Dictionary<string, string?> dados;
+            try
+            {
+                dados = JsonSerializer.Deserialize<Dictionary<string, string?>>(File.ReadAllText(caminhoArquivo)) ?? new();
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidOperationException($"Erro ao ler JSON: {ex.Message}", ex);
+            }
+
+            result.TotalLinhas = dados.Count;
+            var codigos = new Dictionary<string, string>();
+            foreach (var (horarios, codigo) in dados)
+            {
+                cancelamento.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(horarios) || string.IsNullOrWhiteSpace(codigo))
+                    continue;
+
+                codigos[HorarioNormalizer.Normalizar(horarios)] = codigo.Trim();
+                result.LinhasProcessadas++;
+            }
+
+            return codigos;
         }
 
         private void InvalidarCache()

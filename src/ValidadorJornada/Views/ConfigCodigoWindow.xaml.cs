@@ -79,7 +79,8 @@ namespace ValidadorJornada.Views
                 if (dialog.ShowDialog() == true)
                 {
                     txtArquivo.Text = dialog.FileName;
-                    btnDiagnostico.IsEnabled = true;
+                    // O diagnóstico lê apenas planilhas do Excel.
+                    btnDiagnostico.IsEnabled = System.IO.Path.GetExtension(dialog.FileName).ToLowerInvariant() is ".xlsx" or ".xls";
                 }
             }
             catch (Exception ex)

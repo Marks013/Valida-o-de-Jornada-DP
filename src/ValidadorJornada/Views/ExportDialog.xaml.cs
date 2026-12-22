@@ -92,7 +92,6 @@ namespace ValidadorJornada.Views
         }
 
         public ICommand AdicionarColaboradorCommand { get; }
-        public ICommand RemoverColaboradorCommand { get; }
 
         public ExportDialog(List<string> jornadasSelecionadas, ExportService exportService)
         {
@@ -106,7 +105,6 @@ namespace ValidadorJornada.Views
             DataContext = this;
             
             AdicionarColaboradorCommand = new RelayCommand<object>(AdicionarColaborador);
-            RemoverColaboradorCommand = new RelayCommand<object>(RemoverColaborador);
             
             ProcessarJornadas(jornadasSelecionadas);
             AtualizarInstrucoes();
@@ -244,32 +242,6 @@ namespace ValidadorJornada.Views
                 
                 jornada.Colaboradores.Add(novoColab);
                 OnPropertyChanged(nameof(Jornadas));
-            }
-        }
-
-        private void RemoverColaborador(object? parameter)
-        {
-            // Parameter pode vir como array: [jornada, colaborador]
-            if (parameter is object[] array && array.Length == 2)
-            {
-                if (array[0] is JornadaComMultiplosColaboradores jornada && 
-                    array[1] is ColaboradorInfo colaborador)
-                {
-                    if (jornada.Colaboradores.Count > 1)
-                    {
-                        jornada.Colaboradores.Remove(colaborador);
-                        OnPropertyChanged(nameof(Jornadas));
-                    }
-                    else
-                    {
-                        MessageBox.Show(
-                            "Cada jornada deve ter ao menos 1 colaborador",
-                            "Aviso",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning
-                        );
-                    }
-                }
             }
         }
 
