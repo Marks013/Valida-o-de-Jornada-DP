@@ -174,7 +174,7 @@ ValidadorJornada/
 
 O build completo e o patch usam o Obfuscar 3.0.2 em `build/.tools/obfuscar/`. Em outra cópia do projeto, instale a ferramenta na raiz com `dotnet tool install Obfuscar.GlobalTool --tool-path build/.tools/obfuscar --version 3.0.2`.
 
-Defina a variável de ambiente `VALIDADOR_JORNADA_INSTALL_PASSWORD` apenas no ambiente que vai gerar os instaladores protegidos. Use a mesma senha no instalador completo e no patch.
+Defina a variável de ambiente `VALIDADOR_JORNADA_INSTALL_PASSWORD` apenas no ambiente que vai gerar os instaladores protegidos. Use a mesma senha no instalador completo e no patch. Para gerar o instalador completo sem senha, use `build\build_full.bat -SemSenha`.
 
 ### Build Completo
 
