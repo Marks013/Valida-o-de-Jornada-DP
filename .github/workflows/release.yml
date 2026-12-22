@@ -49,5 +49,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "ValidadordeJornadaDP$env:VERSAO" "releases/Output/ValidadorJornada_Setup_$env:VERSAO.exe" --title "Validador de Jornada DP $env:VERSAO" --notes-file notas.txt --target $env:GITHUB_SHA
+          $tag = "ValidadordeJornadaDP$env:VERSAO"
+          $setup = "releases/Output/ValidadorJornada_Setup_$env:VERSAO.exe"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha=$env:GITHUB_SHA -F force=true
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --notes-file notas.txt
+          } else {
+            gh release create $tag $setup --title "Validador de Jornada DP $env:VERSAO" --notes-file notas.txt --target $env:GITHUB_SHA
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
